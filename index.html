@@ -422,19 +422,40 @@ function getSample(key){
     for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     const tech = settings.tech, from = bank()[key].o || 0;
     decoded.set(id, new Promise((res, rej) => ctx.decodeAudioData(u.buffer, res, rej))
-      .then(buf => { buf._on = findOnset(buf, from, tech === 'arco' ? 0.25 : 0.3); return buf; }));
+      .then(buf => { buf._on = findOnset(buf, from, tech === 'arco' ? 0.25 : 0.3, tech === 'arco'); return buf; }));
   }
   return decoded.get(id);
 }
 // Where the note really begins in the decoded sound: the first moment its 5 ms loudness
 // reaches `thr` of its maximum. Measured on the device itself, so any silence a phone's
 // MP3 decoder adds at the start is taken into account too.
-function findOnset(buf, from, thr){
-  const x = buf.getChannelData(0), sr = buf.sampleRate, win = Math.round(0.005 * sr), step = Math.max(1, Math.round(0.001 * sr));
+// Arco (bite = true): measured on the sound above ~400 Hz, the bow's "bite". A bowed
+// note's deep part starts a little before its overtones, and the bite is what the ear
+// (and a phone speaker) hears as the start of the note.
+function findOnset(buf, from, thr, bite = false){
+  let x = buf.getChannelData(0); const sr = buf.sampleRate, win = Math.round(0.005 * sr), step = Math.max(1, Math.round(0.001 * sr));
   const i0 = Math.round(from * sr), end = Math.min(x.length - win, i0 + Math.round(1.5 * sr));
+  if(bite){ // two passes of a 2nd-order high-pass at 400 Hz over the part we search
+    const y = x.slice(0, end + win), w = 2 * Math.PI * 400 / sr, al = Math.sin(w) / (2 * 0.7071), cw = Math.cos(w), a0 = 1 + al;
+    const b0 = (1 + cw) / 2 / a0, b1 = -(1 + cw) / a0, b2 = b0, a1 = -2 * cw / a0, a2 = (1 - al) / a0;
+    for(let pass = 0; pass < 2; pass++){ let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for(let i = 0; i < y.length; i++){ const v = y[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; } }
+    x = y;
+  }
   const env = []; let mx = 0;
   for(let i = i0; i < end; i += step){ let s = 0; for(let j = i; j < i + win; j += 2) s += x[j] * x[j]; env.push(s); if(s > mx) mx = s; }
-  const k = env.findIndex(e => e >= thr * thr * mx);
+  // Judge the start against the note's own first half second, not its loudest point later:
+  // some bowed notes keep swelling, which would otherwise push the detected start later.
+  const first = env.findIndex(e => e >= 1e-4 * mx);                       // first sound (-40 dB)
+  let local = 0; for(let i = Math.max(0, first); i < Math.min(env.length, first + 500); i++) if(env[i] > local) local = env[i];
+  let k = env.findIndex((e, i) => i >= first && e >= thr * thr * local);
+  if(bite){ // bowed notes: the start is where the bite rises fastest (in dB) during the first 0.4 s
+    let best = -1e9;
+    for(let i = Math.max(first, 10); i < Math.min(env.length - 10, first + 400); i++){
+      const d = 10 * Math.log10((env[i + 10] + 1e-12) / (env[i - 10] + 1e-12));
+      if(d > best){ best = d; k = i; }
+    }
+  }
   return from + Math.max(0, k) * step / sr;
 }
 function decodeBank(){ if(ctx) Object.keys(bank()).forEach(getSample); }
