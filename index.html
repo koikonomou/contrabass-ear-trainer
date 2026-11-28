@@ -205,6 +205,7 @@ h1{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(26px
 .pscroll img,.pscroll svg{display:block;max-width:none;height:120px}
 .pscroll img{border-bottom:1px dashed var(--line)}
 .psel{fill:var(--accent-soft)}
+.punsure{fill:color-mix(in srgb, var(--tonic) 30%, transparent)}
 .pbad{fill:var(--bad-soft)}
 .ptap{fill:transparent;cursor:pointer}
 .pclef{fill:var(--ink);font:800 30px var(--font-display);text-anchor:middle;dominant-baseline:central}
@@ -1578,6 +1579,8 @@ function render(){ renderChips(); renderTabs(); renderPrompt(); renderAnswers();
 // sounds and the tempo of the Metronome tab. Inserted into app.html by build.py.
 const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel:null, play:null};
 const PH = 120;                                   // line height on screen; the staff space is 12 px
+const UNSURE = 0.8;   // symbols read with less probability are marked: on the real photos 62 % of the
+                      // wrong symbols and 6 % of the right ones (fine-tuned model, 2026-11-28)
 const PY = rel => 84 - rel * 6;                   // rel = steps above the bottom staff line
 const NOTE_RE = /^note-([A-G])(bb|b|##|#|)(-?\d+)_(.+?)(\.*)(_fermata)?$/;
 const REST_RE = /^rest-(.+?)(\.*)(_fermata)?$/;
@@ -1591,7 +1594,7 @@ const accIcon = a => `<svg viewBox="-9 -14 18 28" width="13" height="20" aria-hi
 const ICON_CAMERA = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5h3l1.5-2h5L14 6.5h3v9H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="10" cy="11" r="2.8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
 
 // clef: reference pitch (G4, F3, C4 as steps C0 = 0) on line n -> steps of the bottom line
-const clefBottom = clef => ({G:32, F:24, C:28})[clef[0]] - 2 * (Number(clef.slice(1)) - 1);
+function clefBottom(clef){ const ref = {G:32, F:24, C:28}[clef[0]], line = Number(clef.slice(1)); return ref == null || !line ? 18 : ref - 2 * (line - 1); }
 const stepsOf = (L, oct) => oct * 7 + LETTERS.indexOf(L);
 function keyRel(clef, fifths){                     // where the key signature's sharps/flats go
   const n = Math.abs(fifths); if(!n) return [];
@@ -1703,24 +1706,25 @@ function lineSVG(line, li){
   const playing = omr.play && omr.play.li === li ? omr.play.ti : -1, sel = omr.sel && omr.sel.li === li ? omr.sel.ti : -1;
   if(sel >= 0) o.push(`<rect class="psel" x="${xs[sel] - 13}" y="2" width="26" height="${PH - 4}" rx="6"/>`);
   // bars whose notes do not add up to the time signature (as notes.check): a light red background
-  let clef = 'F4', fifths = 0, meter = null, barX = 0, barLen = 0, barCount = 0, lone = false, bars = [];
-  const closeBar = x => { bars.push({x0:barX, x1:x, len:barLen, lone:lone && barCount === 1}); barX = x; barLen = 0; barCount = 0; lone = false; };
+  let clef = 'F4', fifths = 0, meter = null, barX = 0, barLen = 0, barCount = 0, lone = false, multi = false, bars = [];
+  const closeBar = x => { bars.push({x0:barX, x1:x, len:barLen, skip:(lone && barCount === 1) || multi}); barX = x; barLen = 0; barCount = 0; lone = multi = false; };
   toks.forEach((t, i) => {
     if(t.startsWith('timeSignature-')) meter = t.slice(14);
     else if(t === 'barline') closeBar(xs[i]);
+    else if(t.startsWith('multirest-')) multi = true;
     else { const u = OMR.units(t); if(u != null){ barLen += u; barCount++; lone = t.startsWith('rest-whole'); } }
   });
-  if(barCount) closeBar(W - 4);
+  if(barCount || multi) closeBar(W - 4);
   const target = OMR.meterLength(meter);
   if(target) bars.forEach((b, k) => {
-    if(b.lone || b.len === target * 16 || (b.len < target * 16 && (k === 0 || k === bars.length - 1))) return;
+    if(b.skip || b.len === target * 16 || (b.len < target * 16 && (k === 0 || k === bars.length - 1))) return;
     o.push(`<rect class="pbad" x="${b.x0 + 3}" y="${PY(8) - 8}" width="${Math.max(6, b.x1 - b.x0 - 6)}" height="${PY(0) - PY(8) + 16}" rx="4"/>`);
   });
+  toks.forEach((t, i) => { if(line.probs[i] < UNSURE && i !== sel) o.push(`<rect class="punsure" x="${xs[i] - 11}" y="${PY(8) - 14}" width="22" height="${PY(0) - PY(8) + 28}" rx="6"/>`); });
   for(let r = 0; r <= 8; r += 2) o.push(`<line class="staff-line" x1="2" x2="${W - 2}" y1="${PY(r)}" y2="${PY(r)}"/>`);
   // symbols, each at its place in the photo; accidentals as a reader needs them (key, bar)
   let state = new Map(), tied = false, lastNote = null;
   const ties = [];
-  meter = null;
   toks.forEach((t, i) => {
     const x = xs[i], on = i === playing;
     if(t.startsWith('clef-')){ clef = t.slice(5); o.push(clefShape(x, clef)); return; }
@@ -1772,7 +1776,7 @@ function describe(t){
   return t;
 }
 function photoLineHTML(line, li){
-  const playingThis = omr.play && omr.play.lis.length === 1 && omr.play.lis[0] === li;
+  const playingThis = omr.play && !omr.play.all && omr.play.lis[0] === li;
   const btn = playingThis ? `<button class="btn small" data-act="pstop">${ICON_STOP} Stop</button>`
     : `<button class="btn small" data-act="pline" data-li="${li}"${omr.busy ? ' disabled' : ''}>${ICON_PLAY} Play line ${li + 1}</button>`;
   let edit = '';
@@ -1791,7 +1795,7 @@ function photoLineHTML(line, li){
     ${edit}</div>`;
 }
 function photoPromptHTML(){
-  const playingAll = omr.play && omr.play.lis.length > 1;
+  const playingAll = omr.play && omr.play.all;
   const controls = omr.lines.length ? `<div class="pcontrols">
       <div class="tempo-row"><button class="tbtn" data-act="slower" aria-label="Slower">−</button><output id="bpmOut">${settings.bpm}</output><span class="bpm">BPM</span><button class="tbtn" data-act="faster" aria-label="Faster">+</button></div>
       <button class="btn toggle" data-act="metro" aria-pressed="${settings.metro}">${settings.metro ? ICON_SOUND : ICON_MUTE} Metronome: ${settings.metro ? 'On' : 'Off'}</button>
@@ -1872,10 +1876,12 @@ async function omrRead(file){
       omrStatus(`Reading line ${i + 1} of ${staves.length}…`); await pause();
       const st = staves[i], segs = await OMR.readStaff(window.ort, omr.session, omr.meta, st.crop);
       const w = Math.round(Math.floor(128 * st.crop.w / st.crop.h) * PH / 128);
-      omr.lines.push({img:cropURL(st.crop, w), w, tokens:OMR.fitBars(segs), xs:segs.map(s => (s[2] + s[3]) * 8 * PH / 128)});
+      const tokens = OMR.fitBars(segs);                       // same order as segs; a length may differ
+      omr.lines.push({img:cropURL(st.crop, w), w, tokens, xs:segs.map(s => (s[2] + s[3]) * 8 * PH / 128),
+        probs:tokens.map((t, k) => Math.exp(segs[k][1].has(t) ? segs[k][1].get(t) : -Infinity))});
       renderPrompt();
     }
-    omr.msg = `${staves.length} line${staves.length > 1 ? 's' : ''} read. Under each line of the photo is what was read: tap a note to correct it. Red bars do not add up to the time signature.`;
+    omr.msg = `${staves.length} line${staves.length > 1 ? 's' : ''} read. Under each line of the photo is what was read: tap a note to correct it. Orange: the reader is not sure, check these first. Red bars do not add up to the time signature.`;
   }catch(e){
     omr.kind = 'bad';
     omr.msg = e.message === 'photo' ? 'This photo could not be opened. Try another one (JPEG or PNG).'
@@ -1887,6 +1893,7 @@ async function omrRead(file){
 
 /* correcting */
 function photoSelect(li, ti){
+  if(omr.play) stopPhoto();                        // correcting stops the music
   const prev = omr.sel; omr.sel = {li, ti};
   if(prev && prev.li !== li) refreshLine(prev.li);
   refreshLine(li);
@@ -1899,7 +1906,7 @@ function photoEdit(op){
   if(op === 'done'){ omr.sel = null; refreshLine(li); return; }
   if(op === 'delete'){
     const n = NOTE_RE.test(t) && line.tokens[ti + 1] === 'tie' ? 2 : 1;
-    line.tokens.splice(ti, n); line.xs.splice(ti, n);
+    line.tokens.splice(ti, n); line.xs.splice(ti, n); line.probs.splice(ti, n);
     omr.sel = null; refreshLine(li); renderBoard(); return;
   }
   let m = NOTE_RE.exec(t), out = t;
@@ -1913,7 +1920,7 @@ function photoEdit(op){
     else if(op === 'dot') dots = dots ? '' : '.';
     else if(op === 'copy'){
       const x = line.xs[ti], nx = ti + 1 < line.xs.length ? line.xs[ti + 1] : x + 40;
-      line.tokens.splice(ti + 1, 0, t); line.xs.splice(ti + 1, 0, Math.min(x + 24, (x + nx) / 2));
+      line.tokens.splice(ti + 1, 0, t); line.xs.splice(ti + 1, 0, Math.min(x + 24, (x + nx) / 2)); line.probs.splice(ti + 1, 0, 1);
       photoSelect(li, ti + 1); return;
     } else if(op in DUR_NAME){ dur = op; dots = ''; }
     out = `note-${L}${acc}${oct}_${dur}${dots}${fer}`;
@@ -1923,7 +1930,7 @@ function photoEdit(op){
     else if(op in DUR_NAME){ dur = op; dots = ''; }
     out = `rest-${dur}${dots}${fer}`;
   }
-  line.tokens[ti] = out;
+  line.tokens[ti] = out; line.probs[ti] = 1;           // checked by the student
   photoSelect(li, ti); renderBoard();
 }
 
@@ -1949,12 +1956,12 @@ function photoEvents(lis){
   return {evs, total:t, barStarts};
 }
 function photoAt(when, fn){ seqTimers.push(setTimeout(fn, Math.max(0, (when - ctx.currentTime) * 1000))); }
-function playPhoto(lis){
+function playPhoto(lis, all = false){
   stopPhoto(); if(!ensureAudio()) return;
   const {evs, total, barStarts} = photoEvents(lis);
   if(!evs.length) return;
   const beat = 60 / settings.bpm, t0 = ctx.currentTime + 0.3, start = t0 + 4 * beat;
-  const p = omr.play = {lis, li:null, ti:null};
+  const p = omr.play = {lis, all, li:null, ti:null};
   omr.sel = null;
   for(let i = 0; i < 4; i++){                               // count-in: always 4 clicks
     clickAt(t0 + i * beat, true);
@@ -2005,7 +2012,7 @@ $('#prompt').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if(!b) return;
   ensureAudio();
   const act = b.dataset.act;
-  if(act === 'pall'){ playPhoto(omr.lines.map((_, i) => i)); return; }
+  if(act === 'pall'){ playPhoto(omr.lines.map((_, i) => i), true); return; }
   if(act === 'pline'){ playPhoto([Number(b.dataset.li)]); return; }
   if(act === 'pstop'){ stopPhoto(); return; }
   if(act === 'ped'){ photoEdit(b.dataset.op); return; }
