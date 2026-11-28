@@ -502,11 +502,86 @@ const OMR = (() => {
     return [x => a * x + b, best];
   }
 
+  function skew(mask, w, y0, y1) {
+    // staves._skew: the tilt at which the mask pixels of rows y0..y1 pile up on the fewest rows
+    let count = 0;
+    for (let i = y0 * w; i < y1 * w; i++) if (mask[i]) count++;
+    if (count < 200) return null;
+    const step = Math.max(1, Math.floor(count / 40000)), xs = [], ys = [];
+    for (let i = y0 * w, c = 0; i < y1 * w; i++) if (mask[i] && c++ % step === 0) { xs.push(i % w - w / 2); ys.push(Math.floor(i / w) - y0); }
+    const off = Math.ceil(w / 2 * Math.tan(15.5 * Math.PI / 180)) + 2, hist = new Float64Array(y1 - y0 + 2 * off + 2);
+    const score = deg => {
+      const t = Math.tan(deg * Math.PI / 180);
+      hist.fill(0);
+      for (let i = 0; i < xs.length; i++) hist[Math.round(ys[i] - xs[i] * t) + off]++;
+      let s = 0;
+      for (let i = 0; i < hist.length; i++) s += hist[i] * hist[i];
+      return s;
+    };
+    let best = -15, bestScore = -1;
+    for (let k = 0; k <= 120; k++) { const d = -15 + k * 0.25, sc = score(d); if (sc > bestScore) { bestScore = sc; best = d; } }
+    let fine = best - 0.25;
+    bestScore = -1;
+    for (let k = 0; k <= 10; k++) { const d = best - 0.25 + k * 0.05, sc = score(d); if (sc > bestScore) { bestScore = sc; fine = d; } }
+    return fine;
+  }
+
+  function bandAngles(gray, bands = 8) {
+    // staves._band_angles: [[y0, y1, tilt or null]]. With the phone tilted sideways the staves fan
+    // out, so one rotation for the whole page does not straighten them all.
+    const m = openRows(adaptiveInk(gray), gray.w, gray.h, Math.max(9, Math.floor(gray.w / 150)));
+    return Array.from({ length: bands }, (_, b) => {
+      const y0 = Math.floor(b * (gray.h / bands)), y1 = b === bands - 1 ? gray.h : Math.floor((b + 1) * (gray.h / bands));
+      return [y0, y1, skew(m, gray.w, y0, y1)];
+    });
+  }
+
+  function same(a, b) {                          // two finds of one staff (staves._same)
+    const [xa0, ya0, xa1, ya1] = a.ends, [xb0, yb0, xb1, yb1] = b.ends;
+    const x = (Math.max(xa0, xb0) + Math.min(xa1, xb1)) / 2;
+    const at = (x0, y0, x1, y1) => y0 + (y1 - y0) * (x - x0) / Math.max(1e-9, x1 - x0);
+    return Math.abs(at(xa0, ya0, xa1, ya1) - at(xb0, yb0, xb1, yb1)) < 2 * Math.max(a.spacing, b.spacing);
+  }
+
   function findStaves(gray, { margin = 3.0, angle } = {}) {
     // -> [{crop, box: [top, bottom, left, right], spacing}], top to bottom. Each crop is the staff
-    // resampled straight: its 5 lines horizontal, `spacing` px apart, with `margin` spacings above and below.
+    // resampled straight: its 5 lines horizontal, `spacing` px apart, with `margin` spacings above and
+    // below. As staves.find_staves: a band of the photo whose own tilt differs from the page's by more
+    // than 0.75 degrees (phone tilted sideways: the staves fan out) is searched again at its tilt; a
+    // staff found there is added, or replaces the pieces of it found before when it is wider. If the
+    // page's tilt found none, at least two band staves must agree on the line spacing (>= 6 px).
     if (angle === undefined) angle = skewAngle(lineMask(gray, 25), gray.w, gray.h);
-    const g = rotate(gray, angle), { w, h, data } = g;
+    let found = findAt(gray, angle, margin);
+    const spacing = found.length ? median(found.map(f => f.spacing)) : null;
+    let extra = [];
+    for (const [y0, y1, a] of bandAngles(gray)) {
+      if (a === null || Math.abs(a - angle) <= 0.75) continue;
+      const rows = [Math.max(0, 2 * y0 - y1), Math.min(gray.h, 2 * y1 - y0)];
+      for (const st of findAt(gray, Math.round(a * 4) / 4, margin, rows, spacing)) if (y0 <= st.midY && st.midY < y1) extra.push(st);
+    }
+    if (!found.length && extra.length) {
+      const ref = median(extra.map(st => st.spacing));
+      extra = extra.filter(st => Math.abs(st.spacing - ref) <= 0.25 * ref && st.spacing >= 6);
+      if (extra.length < 2) extra = [];
+    }
+    const width = st => st.ends[2] - st.ends[0];
+    for (const st of extra) {
+      const dups = found.filter(f => same(st, f));
+      if (!dups.length) found.push(st);
+      else if (width(st) > 1.1 * Math.max(...dups.map(width))) found = found.filter(f => !dups.includes(f)).concat([st]);
+    }
+    found.sort((p, q) => p.midY - q.midY);
+    return found.map(({ crop, box, spacing }) => ({ crop, box, spacing }));
+  }
+
+  function findAt(gray, angle, margin, rowRange = null, spacingHint = null) {
+    // staves in the photo (or only its rows r0..r1) rotated by `angle`, with the middle line's ends
+    // and middle in photo coordinates
+    const top = rowRange ? rowRange[0] : 0;
+    const src = rowRange ? { w: gray.w, h: rowRange[1] - rowRange[0], data: gray.data.subarray(rowRange[0] * gray.w, rowRange[1] * gray.w) } : gray;
+    const t = angle * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t), ccx = src.w / 2, ccy = src.h / 2;
+    const photo = (x, y) => [cs * (x - ccx) - sn * (y - ccy) + ccx, sn * (x - ccx) + cs * (y - ccy) + ccy + top];
+    const g = rotate(src, angle), { w, h, data } = g;
     const m = lineMask(g, 50);
     const n = Math.max(6, Math.floor(w / 160));
     const edges = Array.from({ length: n + 1 }, (_, k) => Math.floor(k * w / n));
@@ -516,7 +591,7 @@ const OMR = (() => {
       for (let y = 0; y < h; y++) { let s = 0; for (let x = x0; x < x1; x++) s += m[y * w + x]; prof[y] = s / 255 / (x1 - x0); }
       peakLists.push(peaks(prof));
     }
-    const sTyp = typicalSpacing(peakLists, h);
+    const sTyp = spacingHint || typicalSpacing(peakLists, h);
     const strip = edges[1] - edges[0];
     const chains = [];
     for (let k = 0; k < n; k++) {
@@ -571,7 +646,8 @@ const OMR = (() => {
         }
       }
       const c = center((left + right) / 2);
-      staves.push({ crop: { w: cw, h: rows, data: crop }, box: [Math.trunc(c - (2 + margin) * sp), Math.trunc(c + (2 + margin) * sp), left, right], spacing: sp });
+      staves.push({ crop: { w: cw, h: rows, data: crop }, box: [Math.trunc(c - (2 + margin) * sp), Math.trunc(c + (2 + margin) * sp), left, right],
+        spacing: sp, midY: photo((left + right) / 2, c)[1], ends: [...photo(left, center(left)), ...photo(right, center(right))] });
     }
     return staves;
   }
@@ -1580,8 +1656,9 @@ function render(){ renderChips(); renderTabs(); renderPrompt(); renderAnswers();
 const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel:null, play:null};
 if(OMR_CFG.test) window.omrState = omr;            // local test pages only (build.py --omr-test)
 const PH = 120;                                   // line height on screen; the staff space is 12 px
-const UNSURE = 0.8;   // symbols read with less probability are marked: on the real photos 62 % of the
-                      // wrong symbols and 6 % of the right ones (fine-tuned model, 2026-11-28)
+const UNSURE = 0.95;  // symbols read with less probability are marked. From-scratch model (2026-11-28):
+                      // on the real photos all 4 wrong symbols and 0.7 % of the right ones, on 1000
+                      // synthetic staves 77 % of the wrong ones and 1.6 % of the right ones
 const PY = rel => 84 - rel * 6;                   // rel = steps above the bottom staff line
 const NOTE_RE = /^note-([A-G])(bb|b|##|#|)(-?\d+)_(.+?)(\.*)(_fermata)?$/;
 const REST_RE = /^rest-(.+?)(\.*)(_fermata)?$/;
