@@ -1578,6 +1578,7 @@ function render(){ renderChips(); renderTabs(); renderPrompt(); renderAnswers();
 // place in the photo, so mistakes are easy to see; tap a symbol to fix it. Play uses the bass
 // sounds and the tempo of the Metronome tab. Inserted into app.html by build.py.
 const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel:null, play:null};
+if(OMR_CFG.test) window.omrState = omr;            // local test pages only (build.py --omr-test)
 const PH = 120;                                   // line height on screen; the staff space is 12 px
 const UNSURE = 0.8;   // symbols read with less probability are marked: on the real photos 62 % of the
                       // wrong symbols and 6 % of the right ones (fine-tuned model, 2026-11-28)
@@ -1842,15 +1843,27 @@ async function omrLoad(){
   omrStatus('Starting the music reader…'); await pause();
   omr.session = await window.ort.InferenceSession.create(bytes, {executionProviders:['wasm']});
 }
-async function photoGray(file){
+async function photoImage(file){
   const url = URL.createObjectURL(file);
-  try{
-    const im = new Image(); im.src = url; await im.decode();
-    const f = Math.min(1, 2016 / Math.max(im.naturalWidth, im.naturalHeight));   // phone photos: about as the test photos
-    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * f); c.height = Math.round(im.naturalHeight * f);
-    const g = c.getContext('2d', {willReadFrequently:true}); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
-    return OMR.grayFromImageData(g.getImageData(0, 0, c.width, c.height));
-  } finally { URL.revokeObjectURL(url); }
+  try{ const im = new Image(); im.src = url; await im.decode(); return im; }
+  finally { URL.revokeObjectURL(url); }
+}
+function grayAt(im, f){                            // the photo scaled by f, in grey levels
+  const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * f); c.height = Math.round(im.naturalHeight * f);
+  const g = c.getContext('2d', {willReadFrequently:true}); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+  return OMR.grayFromImageData(g.getImageData(0, 0, c.width, c.height));
+}
+function findAtBestScale(im){
+  // First at 2016 px (about the test photos); when the staff spacing comes out far from ~12.5 px (the
+  // page small in the photo, or a close-up), again at the scale that gives ~12.5 px, up to the
+  // photo's own resolution: the model reads staves 12.8 px apart, and resizing them a lot loses detail.
+  const big = Math.max(im.naturalWidth, im.naturalHeight), limit = Math.min(1, 4096 / big);
+  let f = Math.min(1, 2016 / big), staves = OMR.findStaves(grayAt(im, f));
+  const sp = staves.length ? staves.map(s => s.spacing).sort((a, b) => a - b)[staves.length >> 1] : 0;
+  const f2 = sp ? Math.min(limit, f * 12.5 / sp) : limit;           // no staff found: try the full photo
+  if((sp && sp >= 9 && sp <= 16) || Math.abs(f2 - f) < 0.15 * f) return staves;
+  const again = OMR.findStaves(grayAt(im, f2));
+  return again.length >= staves.length ? again : staves;
 }
 function cropURL(crop, w){
   const c = document.createElement('canvas'); c.width = crop.w; c.height = crop.h;
@@ -1866,11 +1879,11 @@ async function omrRead(file){
   stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; explore.cur = null;
   omr.msg = 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
   try{
-    let gray;
-    try{ gray = await photoGray(file); }catch(e){ throw new Error('photo'); }
+    let im;
+    try{ im = await photoImage(file); }catch(e){ throw new Error('photo'); }
     await omrLoad();
     omrStatus('Looking for the staves…'); await pause();
-    const staves = OMR.findStaves(gray);
+    const staves = findAtBestScale(im);
     if(!staves.length){ omrStatus('No staff found. Take the photo again from straight above, with the page filling the picture and good light.', 'bad'); return; }
     for(let i = 0; i < staves.length; i++){
       omrStatus(`Reading line ${i + 1} of ${staves.length}…`); await pause();
