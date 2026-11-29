@@ -24,8 +24,8 @@ This is the one that turns bass clef from "a puzzle" into "a position."
 **Metronome** — Pick a scale and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
-**Photo** — Take a photo of printed music. The notes appear on a staff under each
-line of the photo; if one was misread, tap it and fix it. Press Play: four clicks
+**Photo** — Take a photo of printed music, or choose one from your library. The notes
+appear on a staff under each line of the photo; if one was misread, tap it and fix it. Press Play: four clicks
 count you in, and the piano plays the line as written (or the bass, pizz or arco),
 with the metronome if you like. The photo never leaves your phone.
 

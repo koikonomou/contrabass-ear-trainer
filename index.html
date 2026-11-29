@@ -196,6 +196,8 @@ h1{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(26px
 /* photo tab */
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .photo-pick{display:flex;flex-direction:column;gap:6px}
+.pick-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.pcam{display:block;width:100%;max-height:60vh;background:#000;border-radius:12px;object-fit:contain}
 .btn.busy{opacity:.45;pointer-events:none}
 .pcontrols{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pcontrols .tempo-row{flex:1 1 190px}
@@ -1232,7 +1234,7 @@ function newQuestion(playNow = true){
   render();
 }
 function resetQuestion(){
-  clearTimeout(autoTimer); along = null; omr.play = null; omr.sel = null; stopSequence(); stopAll(); stopPad();
+  clearTimeout(autoTimer); along = null; omr.play = null; omr.sel = null; camStop(); stopSequence(); stopAll(); stopPad();
   q = fresh(); explore.cur = null;
   if(settings.mode === 'read') newQuestion(false); else render();
 }
@@ -1570,7 +1572,7 @@ const ICON_TICK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2
 function refLabel(sc){ return settings.prelude === 'arp' ? 'Hear the key chord' : `Hear the key note (${noteName(parse(sc.tonic))})`; }
 
 function renderPrompt(){
-  if(settings.mode === 'photo'){ $('#prompt').innerHTML = photoPromptHTML(); return; }
+  if(settings.mode === 'photo'){ $('#prompt').innerHTML = photoPromptHTML(); camAttach(); return; }
   const mode = settings.mode, el = $('#prompt');
   const scoreTxt = score.total ? `${score.right}/${score.total} first try · streak ${score.streak}` : '';
   let head, staff, nameLine = '', where = '', actions = '', wide = false;
@@ -1687,12 +1689,17 @@ function renderTabs(){
 function render(){ renderChips(); renderTabs(); renderTech(); renderPrompt(); renderAnswers(); renderBoard(); }
 
 /* ---------- Photo tab: read sheet music from a photo (HANDOFF.md section 6, plan step 5) ---------- */
-// src/omr.js finds the staves in the photo and the model (onnxruntime-web) reads them. Each line of
-// the photo is shown with what was read drawn under it at the same scale, every symbol under its
-// place in the photo, so mistakes are easy to see; tap a symbol to fix it. Play: the piano at the
-// written pitch (or the bass, an octave lower, as the bass sounds) after a count-in of four, at the
-// tempo of the Metronome tab. Inserted into app.html by build.py.
-const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel:null, play:null};
+// Two ways to get the photo: "Take a photo" (the camera) and "Choose from library". src/omr.js finds
+// the staves in the photo and the model (onnxruntime-web) reads them. Each line of the photo is shown
+// with what was read drawn under it at the same scale, every symbol under its place in the photo, so
+// mistakes are easy to see; tap a symbol to fix it. Play: the piano at the written pitch (or the bass,
+// an octave lower, as the bass sounds) after a count-in of four, at the tempo of the Metronome tab.
+// Inserted into app.html by build.py.
+const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel:null, play:null, cam:null};
+// "Take a photo": phones and tablets open their own camera app (a file input with `capture`: full
+// resolution, focus and exposure as in any photo); computers, which ignore `capture`, show the camera
+// live here instead (getUserMedia, e.g. a laptop's webcam) with a button that takes the photo.
+const CAMERA_APP = 'capture' in HTMLInputElement.prototype;
 if(OMR_CFG.test) window.omrState = omr;            // local test pages only (build.py --omr-test)
 const PH = 120;                                   // line height on screen; the staff space is 12 px
 const UNSURE = 0.95;  // symbols read with less probability are marked. From-scratch model (2026-11-28):
@@ -1709,6 +1716,7 @@ const DUR_NAME = {whole:'whole note', half:'half note', quarter:'quarter note', 
 const FLAGS = {eighth:1, sixteenth:2, thirty_second:3, sixty_fourth:4, hundred_twenty_eighth:5};
 const accIcon = a => `<svg viewBox="-9 -14 18 28" width="13" height="20" aria-hidden="true">${a === 0 ? natShape(0, 0) : accShape(a, 0, 0, 0.9)}</svg>`;
 const ICON_CAMERA = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5h3l1.5-2h5L14 6.5h3v9H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="10" cy="11" r="2.8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
+const ICON_IMAGE = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 14.6l4.2-4.4 3 3 2-2 3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="13.2" cy="7.6" r="1.4" fill="currentColor"/></svg>';
 
 // clef: reference pitch (G4, F3, C4 as steps C0 = 0) on line n -> steps of the bottom line
 function clefBottom(clef){ const ref = {G:32, F:24, C:28}[clef[0]], line = Number(clef.slice(1)); return ref == null || !line ? 18 : ref - 2 * (line - 1); }
@@ -1919,12 +1927,20 @@ function photoPromptHTML(){
       <button class="btn toggle" data-act="metro" aria-pressed="${settings.metro}">${settings.metro ? ICON_SOUND : ICON_MUTE} Metronome: ${settings.metro ? 'On' : 'Off'}</button>
       ${playingAll ? `<button class="btn primary" data-act="pstop">${ICON_STOP} Stop</button>` : `<button class="btn primary" data-act="pall"${omr.busy ? ' disabled' : ''}>${ICON_PLAY} Play all</button>`}
     </div>` : '';
+  const busy = omr.busy ? ' busy' : '', off = omr.busy ? ' disabled' : '';
+  const pick = omr.cam ? `<div class="photo-pick">
+      <video id="pcamVideo" class="pcam" autoplay muted playsinline aria-label="What the camera sees"></video>
+      <div class="pick-btns"><button class="btn primary big" data-act="pshot">${ICON_CAMERA} Take the photo</button><button class="btn big" data-act="pcamoff">Cancel</button></div>
+      <p class="hint">Hold the page straight in front of the camera, close enough to fill the picture, in good light.</p>
+    </div>` : `<div class="photo-pick">
+      <div class="pick-btns">${CAMERA_APP
+        ? `<label class="btn primary big${busy}" for="photoCam">${ICON_CAMERA} Take a photo</label><input type="file" id="photoCam" class="vh" accept="image/*" capture="environment"${off}>`
+        : `<button class="btn primary big" data-act="pcam"${off}>${ICON_CAMERA} Take a photo</button>`}
+        <label class="btn big${busy}" for="photoFile">${ICON_IMAGE} Choose from library</label><input type="file" id="photoFile" class="vh" accept="image/*"${off}></div>
+      <p class="hint">Take the photo from straight above the page, in good light. One melody per staff; bass clef reads best.</p>
+    </div>`;
   return `<div class="prompt-head"><p class="instr">Take a photo of printed music, then listen to it.</p></div>
-    <div class="photo-pick">
-      <label class="btn primary big${omr.busy ? ' busy' : ''}" for="photoFile">${ICON_CAMERA} ${omr.lines.length ? 'Another photo' : 'Take or choose a photo'}</label>
-      <input type="file" id="photoFile" class="vh" accept="image/*"${omr.busy ? ' disabled' : ''}>
-      <p class="hint">Hold the phone straight above the page, in good light. One melody per staff; bass clef reads best.</p>
-    </div>
+    ${pick}
     <p class="feedback ${omr.kind}" id="omrStatus" aria-live="polite">${omr.msg}</p>
     ${controls}
     ${omr.lines.map(photoLineHTML).join('')}`;
@@ -1991,9 +2007,48 @@ function cropURL(crop, w){
   const o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(c, 0, 0, w, PH);
   return out.toDataURL('image/jpeg', 0.85);
 }
-async function omrRead(file){
+/* the camera, live in the page (computers; phones use their camera app) */
+async function camStart(){
+  if(omr.busy || omr.cam) return;
+  stopPhoto();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    omrStatus('This browser cannot use the camera. Choose a photo from the library instead.', 'bad'); return;
+  }
+  const cam = omr.cam = {stream:null};
+  omr.msg = 'Starting the camera…'; omr.kind = ''; renderPrompt();
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:false,     // the back camera if there is one, as sharp as it goes
+      video:{facingMode:{ideal:'environment'}, width:{ideal:3840}, height:{ideal:2160}}});
+    if(omr.cam !== cam){ stream.getTracks().forEach(t => t.stop()); return; }    // cancelled meanwhile
+    cam.stream = stream; omr.msg = '';
+  }catch(e){
+    if(omr.cam !== cam) return;
+    omr.cam = null; omr.kind = 'bad';
+    omr.msg = e && e.name === 'NotAllowedError' ? 'The camera is not allowed for this page. Allow it in the browser (next to the address), or choose a photo from the library.'
+      : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'No camera was found. Choose a photo from the library instead.'
+      : 'The camera could not be started (is another app using it?). Choose a photo from the library instead.';
+  }
+  if(settings.mode === 'photo') renderPrompt();
+}
+function camStop(){
+  const cam = omr.cam; if(!cam) return;
+  omr.cam = null;
+  if(cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+}
+function camAttach(){                                  // after each renderPrompt: the live picture in the new <video>
+  const v = $('#pcamVideo'); if(!v || !omr.cam || !omr.cam.stream) return;
+  v.srcObject = omr.cam.stream; v.play().catch(() => {});
+}
+function camShot(){
+  const v = $('#pcamVideo'); if(!v || !v.videoWidth) return;                    // no picture yet
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  camStop();
+  c.toBlob(b => { if(b) omrRead(b); else { omrStatus('The photo could not be taken. Try again.', 'bad'); renderPrompt(); } }, 'image/jpeg', 0.95);
+}
+async function omrRead(file){                          // file: a photo file, or the Blob of a photo taken here
   if(omr.busy) return;
-  stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; explore.cur = null;
+  camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; explore.cur = null;
   omr.msg = 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
   if(photoSound() === 'piano') loadPiano(OMR_CFG.piano).catch(() => {});     // ready by the time it is read
   try{
@@ -2170,6 +2225,9 @@ $('#prompt').addEventListener('click', e => {
   if(act === 'pall'){ playPhoto(omr.lines.map((_, i) => i), true); return; }
   if(act === 'pline'){ playPhoto([Number(b.dataset.li)]); return; }
   if(act === 'pstop'){ stopPhoto(); return; }
+  if(act === 'pcam'){ camStart(); return; }
+  if(act === 'pshot'){ camShot(); return; }
+  if(act === 'pcamoff'){ camStop(); renderPrompt(); return; }
   if(act === 'ped'){ photoEdit(b.dataset.op); return; }
   if(act === 'start' || act === 'next' || act === 'skip') newQuestion(true);
   else if(act === 'replay'){ clearTimeout(autoTimer); stopAll(); play(q.target); }
@@ -2195,7 +2253,7 @@ $('#prompt').addEventListener('input', e => { if(e.target.id === 'bpm') setBpm(N
 $('#setVolume').value = settings.volume;
 $('#setVolume').addEventListener('input', e => setVolume(Number(e.target.value)));
 $('#prompt').addEventListener('change', e => {
-  if(e.target.id === 'photoFile' && e.target.files && e.target.files[0]){ omrRead(e.target.files[0]); return; }
+  if((e.target.id === 'photoFile' || e.target.id === 'photoCam') && e.target.files && e.target.files[0]){ omrRead(e.target.files[0]); return; }
   if(e.target.id === 'loop'){ settings[e.target.id] = e.target.checked; saveSettings(); }
   if(e.target.id === 'chordType'){ settings.chord = e.target.value; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
 });
@@ -2230,6 +2288,7 @@ document.querySelector('.tech').addEventListener('click', e => {
   }
 });
 renderTech();
+document.addEventListener('visibilitychange', () => { if(document.hidden && omr.cam){ camStop(); if(settings.mode === 'photo') renderPrompt(); } });
 const sBtn = $('#settingsBtn'), panel = $('#settingsPanel');
 sBtn.addEventListener('click', () => { panel.hidden = !panel.hidden; sBtn.setAttribute('aria-expanded', String(!panel.hidden)); });
 const bindSelect = (id, key, after) => { const el = $(id); el.value = String(settings[key]); el.addEventListener('change', () => { settings[key] = el.value; saveSettings(); after(); }); };
