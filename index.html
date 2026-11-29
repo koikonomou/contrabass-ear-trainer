@@ -909,7 +909,7 @@ const library = STARTERS;
 const PADS = {"mode": "off", "names": []}; /*PADS-CONFIG*/
 // Photo tab (reading sheet music, src/omr.js + src/omr_ui.js): 'off' = no tab, 'files' = the model
 // files next to the page (OMR_CFG.model, OMR_CFG.meta). Set by the build.
-const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "piano": "piano.json", "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
+const OMR_CFG = {mode:'off'}; /*OMR-CONFIG*/
 const padData = PADS.mode === 'embedded' ? JSON.parse(document.getElementById('pads-data').textContent) : null;
 const PAD_ROOT = ['C','Db','D','Eb','E','F','Fsharp','G','Ab','A','Bb','B'];   // file names by pitch class
 // [letter steps, semitones] above the root, and the degree shown to the student

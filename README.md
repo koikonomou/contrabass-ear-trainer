@@ -24,11 +24,6 @@ This is the one that turns bass clef from "a puzzle" into "a position."
 **Metronome** — Pick a scale and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
-**Photo** — Take a photo of printed music, or choose one from your library. The notes
-appear on a staff under each line of the photo; if one was misread, tap it and fix it. Press Play: four clicks
-count you in, and the piano plays the line as written (or the bass, pizz or arco),
-with the metronome if you like. The photo never leaves your phone.
-
 ---
 
 ## Settings
@@ -61,10 +56,6 @@ no tracking, no cookie banner asking you about your legitimate interests.
 Your progress is stored in your browser's local storage, which means it never leaves
 your device — and also means that clearing your browser data wipes it. Fair trade.
 
-The Photo tab loads two more files the first time you use it: the music reader (a
-22 MB neural network that runs right in your browser, so the photo is never uploaded)
-and the piano sounds.
-
 ---
 
 ## Sound credits
@@ -77,17 +68,6 @@ all the difference.
 
 I trimmed them, matched the loudness, encoded them to MP3, and the browser retunes
 each note from its measured pitch.
-
-The piano in the Photo tab is a Steinway model B played by Evan Mazunik, from the same
-[University of Iowa collection](https://theremin.music.uiowa.edu/MISpiano.html): one
-recording every three semitones, with only the mains hum taken out.
-
-## Reading music from photos
-
-The music reader follows the end-to-end method of Jorge Calvo-Zaragoza and David Rizo
-(*End-to-End Neural Optical Music Recognition of Monophonic Scores*, Applied Sciences
-2018; *Camera-PrIMuS*, ISMIR 2018). This network was trained from scratch on music
-drawn with [Verovio](https://www.verovio.org).
 
 ---
 
