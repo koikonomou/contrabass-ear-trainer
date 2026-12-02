@@ -283,7 +283,7 @@ h1{margin:0;font-family:var(--font-display);font-weight:800;font-size:clamp(26px
       <a href="https://theremin.music.uiowa.edu/MISdoublebass.html" target="_blank" rel="noopener">University of Iowa Musical Instrument Samples (double bass)</a>,
       Electronic Music Studios, recorded by Lawrence Fritts. Used with thanks.</p>
     <p id="padCredit" hidden>Chord pads: Paul Del Nero, <i>Playing the Changes</i> (Berklee Press),
-      <a href="https://playingthechanges.com" target="_blank" rel="noopener">playingthechanges.com</a>. Used with the author's kind permission.</p>
+      <a href="https://playingthechanges.com" target="_blank" rel="noopener">playingthechanges.com</a>. Used with the kind permission of the author and Berklee Press.</p>
     <p id="omrCredit" hidden>Reading music from photos: the method of J. Calvo-Zaragoza and D. Rizo
       (end-to-end optical music recognition, 2018), trained on music drawn with Verovio. Photos stay on your device.</p>
     <p id="pianoCredit" hidden>Piano: a Steinway model B played by Evan Mazunik, from the
@@ -906,7 +906,7 @@ const library = STARTERS;
 /* ---------- chord pads (Paul Del Nero, "Playing the Changes") ---------- */
 // The build sets this: 'off' = no Chords tab, 'embedded' = a few pads inside the page
 // (private preview), 'files' = pads/NAME.mp3 next to the page.
-const PADS = {"mode": "off", "names": []}; /*PADS-CONFIG*/
+const PADS = {"mode": "files", "names": ["A7", "A7b913", "A7b9b13", "AMaj7", "Ab7", "Ab7b913", "Ab7b9b13", "AbMaj7", "Abmin7", "Abmin7b5", "Amin7", "Amin7b5", "B7", "B7b913", "B7b9b13", "BMaj7", "Bb7", "Bb7b913", "Bb7b9b13", "BbMaj7", "Bbmin7", "Bbmin7b5", "Bmin7", "Bmin7b5", "C7", "C7b913", "C7b9b13", "CMaj7", "Cmin7", "Cmin7b5", "D7", "D7b913", "D7b9b13", "DMaj7", "Db7", "Db7b913", "Db7b9b13", "DbMaj7", "Dbmin7", "Dbmin7b5", "Dmin7", "Dmin7b5", "E7", "E7b913", "E7b9b13", "EMaj7", "Eb7", "Eb7b913", "Eb7b9b13", "EbMaj7", "Ebmin7", "Ebmin7b5", "Emin7", "Emin7b5", "F7", "F7b913", "F7b9b13", "FMaj7", "Fmin7", "Fmin7b5", "Fsharp7", "Fsharp7b913", "Fsharp7b9b13", "FsharpMaj7", "Fsharpmin7", "Fsharpmin7b5", "G7", "G7b913", "G7b9b13", "GMaj7", "Gmin7", "Gmin7b5"]}; /*PADS-CONFIG*/
 // Photo tab (reading sheet music, src/omr.js + src/omr_ui.js): 'off' = no tab, 'files' = the model
 // files next to the page (OMR_CFG.model, OMR_CFG.meta). Set by the build.
 const OMR_CFG = {mode:'off'}; /*OMR-CONFIG*/

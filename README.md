@@ -24,6 +24,11 @@ This is the one that turns bass clef from "a puzzle" into "a position."
 **Metronome** — Pick a scale and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
+**Chords** — Pick a scale and a chord type (Maj7, m7, 7, m7♭5, 7(♭9,♭13), 7(♭9,13)).
+You see the chord's notes and its arpeggio with fingerings, press Play for a one-minute
+chord pad from Paul Del Nero's *Playing the Changes*, and play along. "Hear the arpeggio"
+plays it on the bass first, so you know what to practise.
+
 ---
 
 ## Settings
@@ -68,6 +73,10 @@ all the difference.
 
 I trimmed them, matched the loudness, encoded them to MP3, and the browser retunes
 each note from its measured pitch.
+
+The chord pads in the Chords tab come from Paul Del Nero's book *Playing the Changes*
+([playingthechanges.com](https://playingthechanges.com), Berklee Press), and are used
+with the kind permission of the author and Berklee Press. Thank you both.
 
 ---
 
