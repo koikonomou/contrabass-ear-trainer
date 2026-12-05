@@ -91,6 +91,9 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.62)}
 .sheet-in{padding:18px 16px calc(22px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:14px}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .sheet-head b{font-family:var(--font-display);font-weight:800;font-size:22px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);padding:3px}
+.seg button{border:0;background:transparent;border-radius:999px;min-height:42px;font-weight:700;font-size:16px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .key{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:66px;border-radius:18px;border:1px solid var(--line);background:var(--surface-2);font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1;padding:8px 4px}
 .key small{font:500 10.5px var(--font-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
@@ -951,7 +954,24 @@ const STARTERS = [
   {id:"E", tonic:"E", mode:'major', pos:[[0,0,0],[0,2,1],[0,4,4],[1,0,0],[1,2,1],[1,4,4],[2,1,1],[2,2,2]]},
   {id:"B", tonic:"B", mode:'major', pos:[[1,2,1],[1,4,4],[2,1,1],[2,2,"1/2"],[2,4,4],[3,1,1],[3,3,2],[3,4,4]]},
   {id:"Fs", tonic:"F#", mode:'major', pos:[[0,2,1],[0,4,4],[1,1,1],[1,2,"1/2"],[1,4,4],[2,1,1],[2,3,2],[2,4,4]]},
-  {id:"Cs", tonic:"C#", mode:'major', pos:[[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4],[3,5,2],[3,6,4]]}
+  {id:"Cs", tonic:"C#", mode:'major', pos:[[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4],[3,5,2],[3,6,4]]},
+  // The 15 natural minor scales from the teacher's "Minor Scales for Upright Bass in All Keys"
+  // (tools/minor_scales_from_score.py: strings and fingers from the score, notes checked against its MIDI)
+  {id:"Am",tonic:"A",mode:'minor',pos:[[1,0,0],[1,2,2],[1,3,4],[2,0,0],[2,2,2],[2,3,4],[3,0,0],[3,2,2]]},
+  {id:"Em",tonic:"E",mode:'minor',pos:[[0,0,0],[0,2,2],[0,3,4],[1,0,0],[1,2,2],[1,3,4],[2,0,0],[2,2,2]]},
+  {id:"Bm",tonic:"B",mode:'minor',pos:[[1,2,1],[1,4,3],[2,0,0],[2,2,1],[2,4,4],[3,0,0],[3,2,1],[3,4,4]]},
+  {id:"Fsm",tonic:"F#",mode:'minor',pos:[[0,2,1],[0,4,4],[1,0,0],[1,2,1],[1,4,4],[2,0,0],[2,2,1],[2,4,4]]},
+  {id:"Csm",tonic:"C#",mode:'minor',pos:[[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1],[3,2,2],[3,4,1],[3,6,4]]},
+  {id:"Gsm",tonic:"G#",mode:'minor',pos:[[0,4,4],[1,1,1],[1,2,1],[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1]]},
+  {id:"Dsm",tonic:"D#",mode:'minor',pos:[[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,2],[3,4,4],[3,6,1],[3,8,4]]},
+  {id:"Asm",tonic:"A#",mode:'minor',pos:[[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4]]},
+  {id:"Dm",tonic:"D",mode:'minor',pos:[[2,0,0],[2,2,2],[2,3,4],[3,0,0],[3,2,2],[3,3,4],[3,5,1],[3,7,4]]},
+  {id:"Gm",tonic:"G",mode:'minor',pos:[[0,3,4],[1,0,0],[1,1,1],[1,3,4],[2,0,0],[2,1,1],[2,3,4],[3,0,0]]},
+  {id:"Cm",tonic:"C",mode:'minor',pos:[[1,3,4],[2,0,0],[2,1,1],[2,3,4],[3,0,0],[3,1,1],[3,3,1],[3,5,4]]},
+  {id:"Fm",tonic:"F",mode:'minor',pos:[[0,1,1],[0,3,2],[0,4,4],[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,4]]},
+  {id:"Bbm",tonic:"Bb",mode:'minor',pos:[[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4]]},
+  {id:"Ebm",tonic:"Eb",mode:'minor',pos:[[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,1],[3,4,4],[3,6,"2/1"],[3,8,"4/2"]]},
+  {id:"Abm",tonic:"Ab",mode:'minor',pos:[[0,4,4],[1,1,1],[1,2,1],[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1]]}
 ];
 const library = STARTERS;
 
@@ -1720,7 +1740,7 @@ function renderAnswers(){
 // The start screen: one tile per kind of practice. New kinds (minor scales, arpeggios…) are
 // added here as new tiles.
 const MODES = [
-  {id:'explore', t:'Scales', s:'Play along with the metronome', g:'practice', cls:'g-peach'},
+  {id:'explore', t:'Scales', s:'Major and minor, with the metronome', g:'practice', cls:'g-peach'},
   ...(PADS.mode !== 'off' ? [{id:'chords', t:'Chords', s:'Play along with a chord pad', g:'practice', cls:'g-coral'}] : []),
   ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo', g:'practice', cls:'g-blue'}] : []),
   {id:'name', t:'Name it', s:'Hear a note, pick its name', g:'ear', cls:'g-lav'},
@@ -1754,6 +1774,10 @@ function renderKeyBar(){
     btn.innerHTML = `<span class="kb-txt"><span class="label">Scale</span><span class="kb-val">${keyName(focus())}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
   }
 }
+let sheetKind = 'major';
+// Where each list splits into its two rows (the teacher's score order): majors C + flat keys, then
+// sharp keys; minors A + sharp keys, then flat keys
+const KEY_ROWS = {major:{split:'G', rows:['Flat keys', 'Sharp keys']}, minor:{split:'Dm', rows:['Sharp keys', 'Flat keys']}};
 function renderKeySheet(){
   const chords = settings.mode === 'chords';
   $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : 'Choose a scale';
@@ -1763,11 +1787,11 @@ function renderKeySheet(){
     return;
   }
   const key = sc => { const ms = mastery(sc);
-    return `<button class="key" data-sel="${sc.id}" aria-pressed="${settings.sel === sc.id}">${ms && ms.learned ? `<span class="tick" title="Learned">${ICON_TICK}</span>` : ''}${noteName(parse(sc.tonic))}<small>major</small><span class="meter" aria-label="${ms ? ms.pct + '% right' : 'not practised yet'}"><i style="width:${ms ? ms.pct : 0}%"></i></span></button>`; };
-  // flat keys first, then sharp keys, in the order of the teacher's score
-  const flats = library.findIndex(sc => sc.id === 'G');
-  $('#keyGrid').innerHTML = `<p class="label">Major scales · flat keys</p><div class="keys">${library.slice(0, flats).map(key).join('')}</div>`
-    + `<p class="label" style="margin-top:14px">Sharp keys</p><div class="keys">${library.slice(flats).map(key).join('')}</div>`;
+    return `<button class="key" data-sel="${sc.id}" aria-pressed="${settings.sel === sc.id}">${ms && ms.learned ? `<span class="tick" title="Learned">${ICON_TICK}</span>` : ''}${noteName(parse(sc.tonic))}<small>${sc.mode}</small><span class="meter" aria-label="${ms ? ms.pct + '% right' : 'not practised yet'}"><i style="width:${ms ? ms.pct : 0}%"></i></span></button>`; };
+  const list = library.filter(sc => sc.mode === sheetKind), cut = list.findIndex(sc => sc.id === KEY_ROWS[sheetKind].split), rows = KEY_ROWS[sheetKind].rows;
+  $('#keyGrid').innerHTML = `<div class="seg" role="group" aria-label="Major or minor">${['major', 'minor'].map(k => `<button data-kind="${k}" aria-pressed="${k === sheetKind}">${k === 'major' ? 'Major' : 'Minor'}</button>`).join('')}</div>`
+    + `<p class="label" style="margin-top:14px">${rows[0]}</p><div class="keys">${list.slice(0, cut).map(key).join('')}</div>`
+    + `<p class="label" style="margin-top:14px">${rows[1]}</p><div class="keys">${list.slice(cut).map(key).join('')}</div>`;
 }
 const openSheet = d => { if(typeof d.showModal === 'function'){ if(!d.open) d.showModal(); } else d.setAttribute('open', ''); };
 const closeSheet = d => { if(typeof d.close === 'function' && d.open) d.close(); else d.removeAttribute('open'); };
@@ -2324,8 +2348,9 @@ $('#home').addEventListener('click', e => {
 window.addEventListener('hashchange', () => { if(!MODES.some(m => m.id === location.hash.slice(1))) fromHome = false; route(); });
 $('#backBtn').addEventListener('click', goHome);
 const keySheet = $('#keySheet');
-$('#keyBtn').addEventListener('click', () => { renderKeySheet(); openSheet(keySheet); });
+$('#keyBtn').addEventListener('click', () => { sheetKind = focus().mode === 'minor' ? 'minor' : 'major'; renderKeySheet(); openSheet(keySheet); });
 $('#keyGrid').addEventListener('click', e => {
+  const k = e.target.closest('[data-kind]'); if(k){ sheetKind = k.dataset.kind; renderKeySheet(); return; }
   const b = e.target.closest('[data-sel],[data-root]'); if(!b) return;
   if(b.dataset.root) settings.chordRoot = b.dataset.root; else settings.sel = b.dataset.sel;
   saveSettings(); lastTarget = null; closeSheet(keySheet); resetQuestion();

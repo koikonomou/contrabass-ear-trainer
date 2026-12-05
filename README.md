@@ -24,7 +24,7 @@ fingerboard.
 **Read it** — A note appears on the staff. Same question: where does your hand go?
 This is the one that turns bass clef from "a puzzle" into "a position."
 
-**Scales** — Pick a scale and a tempo, press Play, and hear the scale in time
+**Scales** — Pick a scale (major or minor) and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
 **Chords** — All 72 chords of Paul's table: pick any of the 12 roots and a chord type
@@ -39,9 +39,9 @@ plays it on the bass first, so you know what to practise.
 
 | | |
 |---|---|
-| **Scales** | All 15 major scales (C, F, B♭, E♭, A♭, D♭, G♭, C♭, G, D, A, E, B, F♯, C♯), one octave each |
+| **Scales** | All 15 major scales (C, F, B♭, E♭, A♭, D♭, G♭, C♭, G, D, A, E, B, F♯, C♯) and all 15 minor scales (A, E, B, F♯, C♯, G♯, D♯, A♯, D, G, C, F, B♭, E♭, A♭), one octave each |
 | **Note names** | A B C  · Ντο Ρε Μι |
-| **Fingerings** | As taught in class: strings and fingers for every note, from the teacher's "Major Scales for Upright Bass in All Keys" (alternatives such as 2/1 shown as written) |
+| **Fingerings** | As taught in class: strings and fingers for every note, from the teacher's "Major Scales" and "Minor Scales for Upright Bass in All Keys" (alternatives such as 2/1 shown as written) |
 
 ---
 
