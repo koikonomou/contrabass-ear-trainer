@@ -133,6 +133,8 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.62)}
 .note-name{font-family:var(--font-display);font-weight:800;font-size:32px;line-height:1;min-height:32px;letter-spacing:-.01em}
 .where{font-size:14px;color:var(--muted);text-align:center;min-height:1.3em}
 .where small{font:500 12px var(--font-mono)}
+.no-board .board-col{display:none}
+@media (min-width:820px){ .no-board .grid{grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto;width:100%} }
 .staff-card .note-name:empty,.staff-card .where:empty{display:none}
 /* quizzes: a smaller staff and button, so the answers stay on the screen */
 .staff-card.quiz svg{max-width:230px}
@@ -915,7 +917,7 @@ const store = {
 };
 
 /* ---------- settings, stats, scale library ---------- */
-const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', photoSound:'piano'};
+const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', chordShow:true, photoSound:'piano'};
 const savedSettings = store.get('cbet.settings', {});
 const settings = Object.assign({}, DEFAULTS, savedSettings);
 if(savedSettings.key && !savedSettings.sel) settings.sel = savedSettings.key; // older version stored "key"
@@ -1626,6 +1628,8 @@ const ICON_TICK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2
 function refLabel(sc){ return settings.prelude === 'arp' ? 'Hear the key chord' : `Hear the key note (${noteName(parse(sc.tonic))})`; }
 
 const ICON_NEXT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_EYE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/></svg>';
+const ICON_EYE_OFF = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M3 17L17 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const orb = (act, icon, cap, extra = '') => `<button class="orb-btn${act === 'stop' || (act === 'pad' && pad) ? ' stop' : ''}" data-act="${act}"${extra}><span class="orb">${icon}</span>${cap}</button>`;
 function renderPrompt(){
@@ -1652,9 +1656,9 @@ function renderPrompt(){
       <p class="hint">${settings.metro ? '4 clicks count you in, then the metronome keeps the beat under the scale.' : '4 clicks count you in, then you hear only the bass.'}</p>`;
   } else if(mode === 'chords'){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
-    staff = scaleStaffSVG(ci.sc, cur, ci.arp); wide = true;
+    staff = settings.chordShow ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
     nameLine = noteName(ci.root) + ci.type.label;
-    where = ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
+    where = !settings.chordShow ? '' : ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
     const types = CHORD_TYPES.map(t => `<button class="pill" data-act="ctype" data-type="${t.id}" aria-pressed="${t.id === ci.type.id}">${noteName(ci.root)}${t.label}</button>`).join('');
     const playBtn = !ci.hasPad ? orb('pad', ICON_PLAY, 'Not in this copy', ' disabled')
       : pad ? orb('pad', ICON_STOP, 'Stop')
@@ -1663,7 +1667,8 @@ function renderPrompt(){
       ${playBtn}
       ${pad ? `<div class="padprog"><i id="padBar"></i></div><p class="hint" id="padTime"></p>` : ''}
       ${padMsg ? `<p class="hint">${padMsg}</p>` : ''}
-      <div class="pills"><button class="pill" data-act="arp">${ICON_PLAY} Hear the arpeggio</button></div>
+      <div class="pills"><button class="pill" data-act="arp">${ICON_PLAY} Hear the arpeggio</button>
+        <button class="pill" data-act="cshow">${settings.chordShow ? ICON_EYE_OFF + ' Hide the notes' : ICON_EYE + ' Show the notes'}</button></div>
       <p class="hint">Chord pads: Paul Del Nero, <i>Playing the Changes</i> (Berklee Press), <a href="https://playingthechanges.com" target="_blank" rel="noopener">playingthechanges.com</a></p>`;
   } else {
     top = `<p class="instr">${({name:'Hear it, then name it.', find:'Hear it, then find it.', read:'Read it, then find it.'})[mode]}</p><span class="score">${scoreTxt}</span>`;
@@ -1773,6 +1778,8 @@ function render(){
   $('#title').innerHTML = home ? 'Double Bass<small>Ear trainer</small>' : m.t;
   renderTech();
   if(home){ renderHome(); return; }
+  // Chords with the notes hidden: no staff and no fingerboard, only the chord and the pad
+  $('#practice').classList.toggle('no-board', settings.mode === 'chords' && !settings.chordShow);
   renderKeyBar(); renderPrompt(); renderAnswers(); renderBoard();
 }
 // Screens follow the address (#explore, #chords, #name…), so the phone's back gesture works.
@@ -2347,6 +2354,7 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'arp'){ const ci = chordInfo(); runSequence(ci.arp.concat(ci.arp.slice(0, -1).reverse())); }
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
+  else if(act === 'cshow'){ settings.chordShow = !settings.chordShow; saveSettings(); render(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
   else if(act === 'slower' || act === 'faster') setBpm(settings.bpm + (act === 'faster' ? 4 : -4));
