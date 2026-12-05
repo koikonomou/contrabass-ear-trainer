@@ -1422,7 +1422,7 @@ function startAlong(){
 }
 function tickAlong(a){
   if(along !== a){ clearInterval(a.timer); return; }
-  const ps = scaleSeq(focus()), beats = Math.ceil((ps.length + 1) / 4) * 4; // whole 4/4 bars
+  const ps = scaleSeq(focus()), beats = Math.ceil(ps.length / 4) * 4; // whole 4/4 bars
   while(a.next < ctx.currentTime + 0.12){
     const when = a.next, i = a.i;
     if(i < 0){ // count-in: always 4 clicks, also shown on screen
@@ -1458,9 +1458,11 @@ function updateExploreStaff(){
   const cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
   box.innerHTML = scaleStaffSVG(f, cur) + `<div class="note-name">${cur != null ? nameMidi(cur) : ''}</div><div class="where">${cur != null ? whereText(explore.cur, fingering()) : ''}</div>`;
 }
+// Up and down, with the top note played twice (owner, 2026-12-05): 8 notes up, then the top note
+// again and down to the key note = 16 notes, 4 bars of 4/4
 function scaleSeq(sc){
   const up = info(sc).positions;
-  return up.concat(up.slice(0, -1).reverse());
+  return up.concat(up.slice().reverse());
 }
 
 /* ---------- rendering: staff ---------- */
