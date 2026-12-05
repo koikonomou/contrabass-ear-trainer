@@ -137,15 +137,6 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.62)}
 .where{font-size:14px;color:var(--muted);text-align:center;min-height:1.3em}
 .where small{font:500 12px var(--font-mono)}
 .no-board .board-col{display:none}
-.tones{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
-.tone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:54px;min-height:54px;border-radius:16px;border:1px solid var(--line);background:var(--surface-2);padding:6px 8px;line-height:1}
-.tone b{font-family:var(--font-display);font-weight:800;font-size:19px;color:var(--ink)}
-.tone small{font:500 12px var(--font-mono);color:var(--muted)}
-.tone small:only-child{font:800 18px var(--font-display);color:var(--ink)}
-.tone[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}
-.tone[aria-pressed="true"] b,.tone[aria-pressed="true"] small{color:var(--accent-ink)}
-.tones-hint{display:block;font:500 11.5px var(--font-mono);color:var(--muted);margin-top:6px;letter-spacing:.04em}
-.snote{cursor:pointer}
 @media (min-width:820px){ .no-board .grid{grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto;width:100%} }
 .staff-card .note-name:empty,.staff-card .where:empty{display:none}
 /* quizzes: a smaller staff and button, so the answers stay on the screen */
@@ -1364,7 +1355,6 @@ function onTap(pos){
   flash = {s:pos.s, n:pos.n, id:Date.now()};
   const mode = settings.mode;
   if(mode === 'explore') return; // metronome tab is for listening
-  if(mode === 'chords'){ hearSpot(pos.s, pos.n); return; }
   if(mode === 'name' || q.target == null || q.solved){ play(midi, 0, 1, pos.s); renderBoard(); return; }
   clearTimeout(autoTimer); stopAll(); play(midi, 0, 1, pos.s);
   if(midi === q.target){ solve(false); return; }
@@ -1375,15 +1365,6 @@ function onTap(pos){
   else if(mode === 'find') q.msg = `You played ${nm}. The mystery note is ${dir}.`;
   else q.msg = `That's ${nm}. The written note is ${dir}.`;
   render();
-}
-// Play one spot of the fingerboard and light it up on the staff and the fingerboard (Chords, Scales)
-function hearSpot(s, n){
-  if(!ensureAudio()) return;
-  stopSequence();
-  const midi = STRINGS[s].midi + n;
-  play(midi, 0, 1, s);
-  explore.cur = {s, n, midi}; flash = {s, n, id:Date.now()};
-  renderPrompt(); renderBoard();
 }
 function stopSequence(){ seqTimers.forEach(clearTimeout); seqTimers = []; }
 // The chord on the chosen root: its notes, the arpeggio (one octave, using the root's major
@@ -1704,10 +1685,7 @@ function renderPrompt(){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = settings.chordShow ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
     nameLine = noteName(ci.root) + ci.type.label;
-    // one button per note of the arpeggio: tap to hear it (the names hide with the notes, the degrees stay)
-    where = `<div class="tones" role="group" aria-label="Tap a note to hear it">${ci.arp.map((p, i) => {
-      const t = ci.tones.find(x => x.sp.pc === mod12(p.midi)), on = cur === p.midi && explore.cur && explore.cur.s === p.s;
-      return `<button class="tone" data-act="tone" data-i="${i}" aria-pressed="${!!on}">${settings.chordShow ? `<b>${noteName(p.sp)}</b>` : ''}<small>${t ? t.deg : ''}</small></button>`; }).join('')}</div><span class="tones-hint">Tap a note to hear it</span>`;
+    where = !settings.chordShow ? '' : ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
     const types = CHORD_TYPES.map(t => `<button class="pill" data-act="ctype" data-type="${t.id}" aria-pressed="${t.id === ci.type.id}">${noteName(ci.root)}${t.label}</button>`).join('');
     const playBtn = !ci.hasPad ? orb('pad', ICON_PLAY, 'Not in this copy', ' disabled')
       : pad ? orb('pad', ICON_STOP, 'Stop')
@@ -2388,8 +2366,6 @@ document.querySelectorAll('dialog.sheet').forEach(d => {
 $('#prompt').addEventListener('click', e => {
   const tap = e.target.closest('.ptap');
   if(tap){ photoSelect(Number(tap.dataset.li), Number(tap.dataset.ti)); return; }
-  const sn = e.target.closest('.snote');
-  if(sn && (settings.mode === 'chords' || (settings.mode === 'explore' && !along))){ hearSpot(Number(sn.dataset.s), Number(sn.dataset.n)); return; }
   const b = e.target.closest('[data-act]'); if(!b) return;
   ensureAudio();
   const act = b.dataset.act;
@@ -2410,7 +2386,6 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'arp'){ const ci = chordInfo(); runSequence(ci.arp.concat(ci.arp.slice(0, -1).reverse())); }
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
-  else if(act === 'tone'){ const p = chordInfo().arp[Number(b.dataset.i)]; if(p) hearSpot(p.s, p.n); }
   else if(act === 'cshow'){ settings.chordShow = !settings.chordShow; saveSettings(); render(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
