@@ -13,6 +13,9 @@ because I needed it, and if it's useful to you too, that makes me very happy.
 
 ## What's in it
 
+The start screen has one big tile for each kind of practice. Tap a tile to open it, pick
+the scale (or the chord) at the top, and the arrow takes you back.
+
 **Name it** — A note plays. What was it? Just you, your ears, and four buttons.
 
 **Find it** — A note plays. Now show me where your hand goes. Tap the spot on the
@@ -21,10 +24,11 @@ fingerboard.
 **Read it** — A note appears on the staff. Same question: where does your hand go?
 This is the one that turns bass clef from "a puzzle" into "a position."
 
-**Metronome** — Pick a scale and a tempo, press Play, and hear the scale in time
+**Scales** — Pick a scale and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
-**Chords** — Pick a scale and a chord type (Maj7, m7, 7, m7♭5, 7(♭9,♭13), 7(♭9,13)).
+**Chords** — All 72 chords of Paul's table: pick any of the 12 roots and a chord type
+(Maj7, m7, 7, m7♭5, 7(♭9,♭13), 7(♭9,13)).
 You see the chord's notes and its arpeggio with fingerings, press Play for a one-minute
 chord pad from Paul Del Nero's *Playing the Changes*, and play along. "Hear the arpeggio"
 plays it on the bass first, so you know what to practise.
