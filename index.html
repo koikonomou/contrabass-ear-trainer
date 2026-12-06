@@ -1064,7 +1064,7 @@ const library = STARTERS;
 const PADS = {"mode": "files", "names": ["A7", "A7b913", "A7b9b13", "AMaj7", "Ab7", "Ab7b913", "Ab7b9b13", "AbMaj7", "Abmin7", "Abmin7b5", "Amin7", "Amin7b5", "B7", "B7b913", "B7b9b13", "BMaj7", "Bb7", "Bb7b913", "Bb7b9b13", "BbMaj7", "Bbmin7", "Bbmin7b5", "Bmin7", "Bmin7b5", "C7", "C7b913", "C7b9b13", "CMaj7", "Cmin7", "Cmin7b5", "D7", "D7b913", "D7b9b13", "DMaj7", "Db7", "Db7b913", "Db7b9b13", "DbMaj7", "Dbmin7", "Dbmin7b5", "Dmin7", "Dmin7b5", "E7", "E7b913", "E7b9b13", "EMaj7", "Eb7", "Eb7b913", "Eb7b9b13", "EbMaj7", "Ebmin7", "Ebmin7b5", "Emin7", "Emin7b5", "F7", "F7b913", "F7b9b13", "FMaj7", "Fmin7", "Fmin7b5", "Fsharp7", "Fsharp7b913", "Fsharp7b9b13", "FsharpMaj7", "Fsharpmin7", "Fsharpmin7b5", "G7", "G7b913", "G7b9b13", "GMaj7", "Gmin7", "Gmin7b5"]}; /*PADS-CONFIG*/
 // Photo tab (reading sheet music, src/omr.js + src/omr_ui.js): 'off' = no tab, 'files' = the model
 // files next to the page (OMR_CFG.model, OMR_CFG.meta). Set by the build.
-const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "sounds": {"piano": "piano.json", "cello": "cello.json", "bassoon": "bassoon.json"}, "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
+const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "sounds": {"piano": "piano.json"}, "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
 const padData = PADS.mode === 'embedded' ? JSON.parse(document.getElementById('pads-data').textContent) : null;
 const PAD_ROOT = ['C','Db','D','Eb','E','F','Fsharp','G','Ab','A','Bb','B'];   // file names by pitch class
 // The 12 chord roots in the order of Paul's table (the ids of the major scales built on them)
@@ -1979,7 +1979,7 @@ function spotFor(midi){                           // the lowest spot on the fing
 const photoMaxN = () => Math.max(4, ...omr.lines.flatMap(l => l.tokens.map(t => { const m = NOTE_RE.exec(t), sp = m && spotFor(playable(writtenMidi(m) - 12)); return sp ? sp.n : 0; })));
 const photoLabel = m => NAMES[settings.naming][LETTERS.indexOf(m[1])] + accSym(ALTERS[m[2]]);
 // the Photo tab's sound (owner, 2026-12-06: Pizz / Arco at the top, the instrument in a menu in the tab)
-const PHOTO_INSTR = {bass:'Double bass', piano:'Piano', cello:'Cello', bassoon:'Bassoon'};
+const PHOTO_INSTR = {bass:'Double bass', piano:'Piano'};     // cello and bassoon tried, not kept (owner, 2026-12-06)
 const photoInstr = () => settings.photoSound in PHOTO_INSTR && settings.photoSound !== 'bass' && OMR_CFG.sounds && OMR_CFG.sounds[settings.photoSound] ? settings.photoSound : null;
 const photoSound = () => photoInstr() || settings.tech;     // pizz / arco / piano / cello / bassoon
 

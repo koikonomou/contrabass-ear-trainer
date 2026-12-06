@@ -39,8 +39,8 @@ plays it on the bass first, so you know what to practise.
 **Photo** *(under development)* — Take a photo of a page of printed music, or choose one
 from your library. The whole page is read and written out again as one score. Notes the
 reader is not sure about are marked in orange. Tap a note to fix it, or tap the clef to fix
-the key signature. Press Play to hear it on the piano, the cello, the bassoon or the
-bass (pizz or arco), with the metronome if you like, and **Download PDF** gives you the score on A4 pages, ready to
+the key signature. Press Play to hear it on the piano or the bass (pizz or arco), with
+the metronome if you like, and **Download PDF** gives you the score on A4 pages, ready to
 print. The photo never leaves your phone.
 
 On every screen, the **Show** buttons at the top let you hide the staff or the fingerboard
@@ -80,13 +80,13 @@ your device — and also means that clearing your browser data wipes it. Fair tr
 
 The Photo tab loads two more files the first time you use it: the music reader (a
 22 MB neural network that runs right in your browser, so the photo is never uploaded)
-and the sounds of the instrument you choose.
+and the piano sounds.
 
 ---
 
 ## Sound credits
 
-All the recordings (the double bass, and the piano, cello and bassoon of the Photo tab) come from the
+All the recordings (the double bass, and the piano of the Photo tab) come from the
 [University of Iowa Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html),
 recorded at the Electronic Music Studios by Lawrence Fritts and staff, and shared
 freely for any project without restrictions. Huge thanks to them — a real bass makes
