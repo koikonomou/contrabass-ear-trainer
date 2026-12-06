@@ -1845,7 +1845,7 @@ function renderPrompt(){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = shows('staff') ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
     nameLine = noteName(ci.root) + ci.type.label;
-    where = ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
+    where = '';                                        // only the chord's name (owner, 2026-12-06)
     const types = CHORD_TYPES.map(t => `<button class="pill" data-act="ctype" data-type="${t.id}" aria-pressed="${t.id === ci.type.id}">${noteName(ci.root)}${t.label}</button>`).join('');
     const playBtn = !ci.hasPad ? orb('pad', ICON_PLAY, 'Not in this copy', ' disabled')
       : pad ? orb('pad', ICON_STOP, 'Stop')
