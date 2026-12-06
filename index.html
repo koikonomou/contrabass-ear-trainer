@@ -2418,14 +2418,14 @@ async function downloadScorePDF(){
   }catch(e){ console.error(e); omrStatus('The PDF could not be made on this device.', 'bad'); }
 }
 function photoPromptHTML(){
-  const playingAll = omr.play && omr.play.all, view = omr.view || 'score';
+  const playingAll = omr.play && omr.play.all, view = omr.view || 'score';   // marking a mistake on the photo: test page only (owner, 2026-12-06: not working yet)
   const controls = omr.lines.length && !omr.busy ? `<div class="pcontrols">
       <div class="tempo-row"><button class="tbtn" data-act="slower" aria-label="Slower">−</button><output id="bpmOut">${settings.bpm}</output><span class="bpm">BPM</span><button class="tbtn" data-act="faster" aria-label="Faster">+</button></div>
       <button class="btn toggle" data-act="metro" aria-pressed="${settings.metro}">${settings.metro ? ICON_SOUND : ICON_MUTE} Metronome: ${settings.metro ? 'On' : 'Off'}</button>
       ${OMR_CFG.chords ? `<button class="btn toggle" data-act="pchords" aria-pressed="${!!settings.photoChords}">Chords: ${settings.photoChords ? 'On' : 'Off'}</button>` : ''}
       ${playingAll ? `<button class="btn primary" data-act="pstop">${ICON_STOP} Stop</button>` : `<button class="btn primary" data-act="pall">${ICON_PLAY} Play</button>`}
     </div>
-    <div class="pview" role="group" aria-label="Show"><button class="btn small" data-act="pview" data-view="score" aria-pressed="${view === 'score'}">Score</button><button class="btn small" data-act="pview" data-view="photo" aria-pressed="${view === 'photo'}">${ICON_IMAGE} Mark a mistake on the photo</button>${omr.undo ? '<button class="btn small" data-act="pundo">Undo the new reading</button>' : ''}<button class="btn small" data-act="ppdf">Download PDF</button></div>` : '';
+    <div class="pview" role="group" aria-label="Show">${OMR_CFG.test ? `<button class="btn small" data-act="pview" data-view="score" aria-pressed="${view === 'score'}">Score</button><button class="btn small" data-act="pview" data-view="photo" aria-pressed="${view === 'photo'}">${ICON_IMAGE} Mark a mistake on the photo</button>${omr.undo ? '<button class="btn small" data-act="pundo">Undo the new reading</button>' : ''}` : ''}<button class="btn small" data-act="ppdf">Download PDF</button></div>` : '';
   const busy = omr.busy ? ' busy' : '', off = omr.busy ? ' disabled' : '';
   const pick = omr.cam ? `<div class="photo-pick">
       <video id="pcamVideo" class="pcam" autoplay muted playsinline aria-label="What the camera sees"></video>
@@ -2443,7 +2443,7 @@ function photoPromptHTML(){
     ${pick}
     <p class="feedback ${omr.kind}" id="omrStatus" aria-live="polite">${omr.msg}</p>
     ${controls}
-    ${omr.lines.length && !omr.busy ? ((omr.view || 'score') === 'score' || !omr.photo ? scoreHTML() : markHTML()) : ''}`;
+    ${omr.lines.length && !omr.busy ? ((omr.view || 'score') === 'score' || !omr.photo || !OMR_CFG.test ? scoreHTML() : markHTML()) : ''}`;
 }
 function omrStatus(text, kind = ''){ omr.msg = text; omr.kind = kind; const el = $('#omrStatus'); if(el){ el.textContent = text; el.className = 'feedback ' + kind; } }
 

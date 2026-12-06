@@ -39,8 +39,7 @@ plays it on the bass first, so you know what to practise.
 **Photo** *(under development)* — Take a photo of a page of printed music, or choose one
 from your library. The whole page is read and written out again as one score. Notes the
 reader is not sure about are marked in orange. Tap a note to fix it, or tap the clef to fix
-the key signature. If a part came out wrong, open the photo, draw a circle around that part,
-and it is read again. Press Play to hear it on the piano (or the bass, pizz or arco), with
+the key signature. Press Play to hear it on the piano (or the bass, pizz or arco), with
 the metronome if you like, and **Download PDF** gives you the score on A4 pages, ready to
 print. The photo never leaves your phone.
 
