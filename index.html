@@ -261,6 +261,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .editbar{display:flex;flex-direction:column;gap:6px}
 .editbtns{display:flex;flex-wrap:wrap;gap:6px}
 .pview{display:flex;gap:6px;flex-wrap:wrap}
+.btn svg.durico{width:auto;height:34px;display:block;overflow:visible;margin:-6px 0}
 .pbeta{margin:0;padding:8px 12px;border:1px dashed var(--tonic);border-radius:10px;color:var(--muted);font-size:14px}
 .pbeta b{color:var(--tonic)}
 .pphoto{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000}
@@ -922,7 +923,7 @@ const OMR = (() => {
     const bars = [];
     let cur = [];
     // a bar with a triplet ("tuplet-3") is left alone: its written lengths do not add up as usual
-    tokens.forEach((t, i) => { if (t === 'barline') { bars.push(cur); cur = []; } else if (t === 'tuplet-3') cur.trip = true; else if (units(t) !== null) cur.push(i); });
+    tokens.forEach((t, i) => { if (t === 'barline' || t === 'barline-repeat') { bars.push(cur); cur = []; } else if (t === 'tuplet-3') cur.trip = true; else if (units(t) !== null) cur.push(i); });
     if (cur.length) bars.push(cur);
     const target0 = meterLength(meter);
     if (!target0) return tokens;
@@ -1930,11 +1931,12 @@ const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel
 // resolution, focus and exposure as in any photo); computers, which ignore `capture`, show the camera
 // live here instead (getUserMedia, e.g. a laptop's webcam) with a button that takes the photo.
 const CAMERA_APP = 'capture' in HTMLInputElement.prototype;
-if(OMR_CFG.test) window.omrState = omr;            // local test pages only (build.py --omr-test)
+if(OMR_CFG.test){ window.omrState = omr; window.omrEvents = lis => photoEvents(lis); }   // local test pages only (build.py --omr-test)
 const PH = 120;                                   // line height on screen; the staff space is 12 px
 const UNSURE = 0.95;  // symbols read with less probability are marked. From-scratch model (2026-11-28):
                       // on the real photos all 4 wrong symbols and 0.7 % of the right ones, on 1000
                       // synthetic staves 77 % of the wrong ones and 1.6 % of the right ones
+const isBar = t => t === 'barline' || t === 'barline-repeat';   // 'barline-repeat': :|| (added by hand, the model does not know it)
 const PY = rel => 84 - rel * 6;                   // rel = steps above the bottom staff line
 const NOTE_RE = /^note-([A-G])(bb|b|##|#|)(-?\d+)_(.+?)(\.*)(_fermata)?$/;
 const REST_RE = /^rest-(.+?)(\.*)(_fermata)?$/;
@@ -2060,6 +2062,8 @@ function penDraw(d, t, x, k){                      // k: the token's id (its ind
   }
   if(t.startsWith('timeSignature-')) return g(meterShape(x, t.slice(14)));
   if(t === 'barline'){ d.state = new Map(); return g(`<line class="staff-line" stroke-width="1.6" x1="${x}" x2="${x}" y1="${PY(8)}" y2="${PY(0)}"/>`); }
+  if(t === 'barline-repeat'){ d.state = new Map(); return g(`<circle class="staff-ink" cx="${x - 9}" cy="${PY(5)}" r="2"/><circle class="staff-ink" cx="${x - 9}" cy="${PY(3)}" r="2"/>`
+    + `<line class="staff-line" stroke-width="1.6" x1="${x - 4}" x2="${x - 4}" y1="${PY(8)}" y2="${PY(0)}"/><line class="staff-line" stroke-width="4" x1="${x + 1}" x2="${x + 1}" y1="${PY(8)}" y2="${PY(0)}"/>`); }
   if(t === 'tie'){ if(d.last){ d.last.tie = true; d.tied = true; } return ''; }
   if(t === 'ghost' || t === 'tuplet-3') return '';                // drawn with the note / above the group
   let m = NOTE_RE.exec(t);
@@ -2091,6 +2095,7 @@ function describe(t){
   if(t.startsWith('keySignature-')) return `key signature (${t.slice(13, -1).replace('b', '♭').replace('#', '♯')} major)`;
   if(t.startsWith('timeSignature-')) return `time signature ${t.slice(14)}`;
   if(t === 'barline') return 'barline';
+  if(t === 'barline-repeat') return 'repeat sign (:||): the music before it is played twice';
   if(t === 'tie') return 'tie';
   if(t === 'ghost') return 'ghost note (x): played short and soft';
   if(t === 'tuplet-3') return 'triplet: three notes in the time of two';
@@ -2109,7 +2114,7 @@ function effUnits(toks){
   for(let i = 0; i < toks.length; i++){
     if(toks[i] !== 'tuplet-3') continue;
     const mem = [];
-    for(let j = i + 1; j < toks.length && mem.length < 3 && toks[j] !== 'barline' && toks[j] !== 'tuplet-3'; j++) if(out[j] != null) mem.push(j);
+    for(let j = i + 1; j < toks.length && mem.length < 3 && !isBar(toks[j]) && toks[j] !== 'tuplet-3'; j++) if(out[j] != null) mem.push(j);
     if(!mem.length) continue;
     const b = Math.min(...mem.map(j => OMR.units(toks[j])));
     let sum = 0;
@@ -2128,7 +2133,7 @@ function scoreBars(){
       if(t.startsWith('clef-')){ if(t.slice(5) === clef) return; clef = t.slice(5); }
       else if(t.startsWith('keySignature-')){ const k = t.slice(13, -1); if(k === key) return; key = k; }
       else if(t.startsWith('timeSignature-')){ const m = t.slice(14); if(m === meter) return; meter = m; }
-      if(t === 'barline'){ close({t, li, ti}); return; }
+      if(isBar(t)){ close({t, li, ti}); return; }
       cur.items.push({t, li, ti});
     });
     if(cur.items.some(it => !isChange(it.t))) close(null);
@@ -2249,7 +2254,7 @@ function scoreSVGs(W){
         x += w;
       });
       tripEnd();
-      if(b.bar){ x += 4 * k; fg.push(penDraw(pen, 'barline', x, `${b.bar.li}-${b.bar.ti}`)); xs.push([b.bar, x]); x += 4 * k; }
+      if(b.bar){ const rp = b.bar.t === 'barline-repeat' ? 8 : 0; x += 4 * k + rp; const bx = rp ? Math.min(x, W - 4) : x; fg.push(penDraw(pen, b.bar.t, bx, `${b.bar.li}-${b.bar.ti}`)); xs.push([b.bar, bx]); x += 4 * k; }
       else x += 8 * k;
     });
     if(pen.tied && pen.last && pen.last.sys === si) pen.ties.push(tieArc(pen.last.x, pen.last.rel, W - 2, pen.last.rel));
@@ -2265,7 +2270,8 @@ function scoreSVGs(W){
     let staff = '';
     for(let r = 0; r <= 8; r += 2) staff += `<line class="staff-line" x1="2" x2="${W - 2}" y1="${PY(r)}" y2="${PY(r)}"/>`;
     staff += `<line class="staff-line" stroke-width="1.6" x1="2" x2="2" y1="${PY(8)}" y2="${PY(0)}"/>`;
-    if(last) staff += `<line class="staff-line" stroke-width="1.6" x1="${W - 8}" x2="${W - 8}" y1="${PY(8)}" y2="${PY(0)}"/><line class="staff-line" stroke-width="4" x1="${W - 3}" x2="${W - 3}" y1="${PY(8)}" y2="${PY(0)}"/>`;
+    const endRepeat = last && sys.bars.length && sys.bars[sys.bars.length - 1].bar && sys.bars[sys.bars.length - 1].bar.t === 'barline-repeat';
+    if(last && !endRepeat) staff += `<line class="staff-line" stroke-width="1.6" x1="${W - 8}" x2="${W - 8}" y1="${PY(8)}" y2="${PY(0)}"/><line class="staff-line" stroke-width="4" x1="${W - 3}" x2="${W - 3}" y1="${PY(8)}" y2="${PY(0)}"/>`;
     out.push(`<svg class="psys" id="psys${si}" viewBox="0 ${top} ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="Line ${si + 1} of the score">${bg.join('')}${staff}${fg.join('')}${pen.ties.join('')}${taps.join('')}</svg>`);
     pen.ties = [];
   });
@@ -2316,11 +2322,21 @@ function editBarHTML(){
   }
   return `<div class="editbar"><p class="hint"><b>${describe(t)}</b>${isNote ? ' · tap the buttons to correct it' : ''}</p><div class="editbtns">`
     + (isNote ? b('up', '▲', 'One step higher') + b('down', '▼', 'One step lower') + b('-1', accIcon(-1), 'Flat') + b('0', accIcon(0), 'Natural') + b('1', accIcon(1), 'Sharp') : '')
-    + (isNote || isRest ? b('whole', 'Whole') + b('half', 'Half') + b('quarter', 'Quarter') + b('eighth', 'Eighth') + b('sixteenth', '16th') + b('dot', 'Dot') : '')
-    + (isNote ? b('copy', '+ Note after') : '')
+    + (isNote || isRest ? ['whole', 'half', 'quarter', 'eighth', 'sixteenth'].map(d => b(d, durIcon(d, isRest), DUR_NAME[d].replace('note', isRest ? 'rest' : 'note'))).join('')
+      + b('dot', durIcon('quarter', isRest, 1), 'Dot') : '')
+    + (isNote ? b('rest', durIcon('quarter', true), 'Make it a rest') : '') + (isRest ? b('note', durIcon('quarter', false), 'Make it a note') : '')
+    + (isNote ? b('copy', '+ ' + durIcon('quarter', false), 'Add a note after it') : '')
+    + (isNote || isRest ? b('repeat', `+ ${REPEAT_ICON}`, 'Add a repeat sign (:||) after it') : '')
+    + (t === 'barline' ? b('repeat', REPEAT_ICON, 'Make it a repeat sign (:||)') : '') + (t === 'barline-repeat' ? b('plain', BAR_ICON, 'Make it a plain barline') : '')
     + (isNote || isRest ? `<button class="btn small" data-act="pfrom">${ICON_PLAY} Play from here</button>` : '')
     + b('delete', 'Delete') + b('done', 'Done') + '</div></div>';
 }
+// the length buttons show the notes and rests themselves (owner, 2026-12-06: symbols, not names)
+function durIcon(d, rest, dots = 0){
+  return `<svg class="durico" viewBox="-11 32 ${26 + 6 * dots} 54" width="${20 + 5 * dots}" height="42" aria-hidden="true">${rest ? restShape(0, d, dots) : noteShape(0, 2, d, dots)}</svg>`;
+}
+const REPEAT_ICON = '<svg class="durico" viewBox="0 32 24 54" width="18" height="42" aria-hidden="true"><circle class="staff-ink" cx="5" cy="54" r="2.2"/><circle class="staff-ink" cx="5" cy="66" r="2.2"/><line class="staff-line" stroke-width="1.8" x1="11" x2="11" y1="36" y2="84"/><line class="staff-line" stroke-width="4.5" x1="18" x2="18" y1="36" y2="84"/></svg>';
+const BAR_ICON = '<svg class="durico" viewBox="0 32 12 54" width="9" height="42" aria-hidden="true"><line class="staff-line" stroke-width="2" x1="6" x2="6" y1="36" y2="84"/></svg>';
 function scoreHTML(){
   scoreW = scoreWidth();
   return `<div class="pscore" id="pscore">${scoreSVGs(scoreW)}</div><div class="pedit" id="pedit">${editBarHTML()}</div>`;
@@ -2784,7 +2800,7 @@ function setKey(li, nf){
     }
     let state = new Map();                             // the accidentals written in the bar
     line.tokens.forEach((t, ti) => {
-      if(t === 'barline'){ state = new Map(); return; }
+      if(isBar(t)){ state = new Map(); return; }
       const grace = t.startsWith('gracenote-'), m = NOTE_RE.exec(grace ? 'note-' + t.slice(10) : t); if(!m) return;
       const pos = m[1] + m[3], a = ALTERS[m[2]];
       if(state.has(pos)) return;
@@ -2800,6 +2816,29 @@ function photoEdit(op){
   if(!omr.sel) return;
   const {li, ti} = omr.sel, line = omr.lines[li], t = line.tokens[ti];
   if(op === 'done'){ omr.sel = null; refreshScore(); return; }
+  if(op === 'repeat' || op === 'plain'){                // :|| (after a note or rest, or a barline made one)
+    if(isBar(t)) line.tokens[ti] = op === 'repeat' ? 'barline-repeat' : 'barline';
+    else {
+      let i = ti + 1; while(line.tokens[i] === 'tie' || line.tokens[i] === 'ghost') i++;
+      if(isBar(line.tokens[i] || '')) line.tokens[i] = 'barline-repeat';
+      else { line.tokens.splice(i, 0, 'barline-repeat'); line.xs.splice(i, 0, (line.xs[i - 1] || 0) + 1); line.probs.splice(i, 0, 1); }
+    }
+    refreshScore(); return;
+  }
+  if(op === 'rest' && NOTE_RE.test(t)){                 // a note made a rest of the same length
+    const m = NOTE_RE.exec(t);
+    let n = 1; while(line.tokens[ti + n] === 'tie' || line.tokens[ti + n] === 'ghost') n++;
+    line.tokens.splice(ti + 1, n - 1); line.xs.splice(ti + 1, n - 1); line.probs.splice(ti + 1, n - 1);
+    omr.restPitch = {li, ti, p:m[1] + m[2] + m[3]};      // made a note again: the same pitch
+    line.tokens[ti] = `rest-${m[4]}${m[5]}`; line.probs[ti] = 1; photoSelect(li, ti); renderBoard(); return;
+  }
+  if(op === 'note' && REST_RE.test(t)){                 // a rest made a note: the pitch of the note before it (or the middle line)
+    const m = REST_RE.exec(t);
+    let p = omr.restPitch && omr.restPitch.li === li && omr.restPitch.ti === ti ? omr.restPitch.p : null;
+    for(let i = ti - 1; i >= 0 && !p; i--){ const q = NOTE_RE.exec(line.tokens[i]); if(q) p = q[1] + q[2] + q[3]; }
+    if(!p){ const k = lineKey(line, ti), steps = clefBottom(k.clef) + 4, L = LETTERS[((steps % 7) + 7) % 7]; p = L + ALTER_TXT[keyAlter(k.fifths, L)] + Math.floor(steps / 7); }
+    line.tokens[ti] = `note-${p}_${m[1]}${m[2]}`; line.probs[ti] = 1; photoSelect(li, ti); renderBoard(); return;
+  }
   if(op === 'flat' || op === 'sharp'){ setKey(li, Math.max(-7, Math.min(7, lineFifths(li) + (op === 'sharp' ? 1 : -1)))); return; }
   if(op === 'delete'){
     let n = 1; while(NOTE_RE.test(t) && (line.tokens[ti + n] === 'tie' || line.tokens[ti + n] === 'ghost')) n++;
@@ -2835,18 +2874,24 @@ function photoEdit(op){
 function photoEvents(lis, from = null){
   const evs = [], barStarts = new Set();
   let t = 0;
-  lis.forEach(li => {
-    barStarts.add(Math.round(t * 16));
-    const eff = effUnits(omr.lines[li].tokens);
-    omr.lines[li].tokens.forEach((tok, ti) => {
-      if(tok === 'barline'){ barStarts.add(Math.round(t * 16)); return; }
+  const seq = [];                                     // the symbols in playing order: a :|| goes back once
+  lis.forEach(li => { const eff = effUnits(omr.lines[li].tokens); omr.lines[li].tokens.forEach((tok, ti) => seq.push({li, ti, tok, u:eff[ti], first:ti === 0})); });
+  const order = [], used = new Set();
+  for(let i = 0, start = 0; i < seq.length; i++){
+    order.push(seq[i]);
+    if(seq[i].tok !== 'barline-repeat') continue;
+    const back = start; start = i + 1;
+    if(!used.has(i)){ used.add(i); i = back - 1; }
+  }
+  order.forEach(({li, ti, tok, u, first}) => {
+      if(first) barStarts.add(Math.round(t * 16));
+      if(isBar(tok)){ barStarts.add(Math.round(t * 16)); return; }
       if(tok === 'tie'){ const last = evs[evs.length - 1]; if(last && last.midi != null) last.tie = true; return; }
       if(tok === 'ghost'){ const last = evs[evs.length - 1]; if(last && last.midi != null) last.ghost = true; return; }
-      const u = eff[ti]; if(u == null) return;
+      if(u == null) return;
       const m = NOTE_RE.exec(tok), len = u / 16;
       evs.push({li, ti, t, len, sound:len, midi:m ? writtenMidi(m) : null, label:m ? photoLabel(m) : ''});
       t += len;
-    });
   });
   for(let i = evs.length - 1; i > 0; i--){                 // tied notes: one longer note
     const a = evs[i - 1], b = evs[i];
