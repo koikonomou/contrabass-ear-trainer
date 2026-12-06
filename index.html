@@ -1777,7 +1777,7 @@ const keyName = sc => `${noteName(parse(sc.tonic))} ${sc.mode}`;
 function renderHome(){
   $('#home').innerHTML = GROUPS.map(g => {
     const ms = MODES.filter(m => m.g === g.id);
-    return `<p class="label">${g.t}${g.id === 'ear' ? ' · ' + keyName(library.find(x => x.id === settings.sel) || library[0]) : ''}</p><div class="tiles">`
+    return `<p class="label">${g.t}</p><div class="tiles">`
       + ms.map((m, i) => `<button class="tile ${m.cls}${ms.length % 2 && i === ms.length - 1 ? ' wide' : ''}" data-go="${m.id}"><span><b>${m.t}</b><span class="sub">${m.s}</span></span></button>`).join('')
       + '</div>';
   }).join('');
