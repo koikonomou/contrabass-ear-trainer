@@ -262,6 +262,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .editbtns{display:flex;flex-wrap:wrap;gap:6px}
 .pview{display:flex;gap:6px;flex-wrap:wrap}
 .btn svg.durico{width:auto;height:34px;display:block;overflow:visible;margin:-6px 0}
+.pinst{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.pinst select{font:inherit;font-weight:700;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:40px}
 .pbeta{margin:0;padding:8px 12px;border:1px dashed var(--tonic);border-radius:10px;color:var(--muted);font-size:14px}
 .pbeta b{color:var(--tonic)}
 .pphoto{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000}
@@ -291,7 +293,6 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
     <button id="backBtn" class="icon-btn" aria-label="Back to the start" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <h1 id="title">Double Bass</h1>
     <div class="tech" role="group" aria-label="Sound">
-      <button type="button" data-tech="piano" aria-pressed="false" hidden>Piano</button>
       <button type="button" data-tech="pizz" aria-pressed="true">Pizz</button>
       <button type="button" data-tech="arco" aria-pressed="false">Arco</button>
     </div>
@@ -317,16 +318,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
   </section>
 
   <footer class="credits" id="credits">
-    <p>Sounds: double bass pizzicato and arco recordings from the
-      <a href="https://theremin.music.uiowa.edu/MISdoublebass.html" target="_blank" rel="noopener">University of Iowa Musical Instrument Samples (double bass)</a>,
-      Electronic Music Studios, recorded by Lawrence Fritts. Used with thanks.</p>
+    <p>Sounds: recordings from the
+      <a href="https://theremin.music.uiowa.edu/MIS.html" target="_blank" rel="noopener">University of Iowa Musical Instrument Samples</a>,
+      Electronic Music Studios. Used with thanks.</p>
     <p id="padCredit" hidden>Chord pads: Paul Del Nero, <i>Playing the Changes</i> (Berklee Press),
       <a href="https://playingthechanges.com" target="_blank" rel="noopener">playingthechanges.com</a>. Used with the kind permission of the author and Berklee Press.</p>
-    <p id="omrCredit" hidden>Reading music from photos: the method of J. Calvo-Zaragoza and D. Rizo
-      (end-to-end optical music recognition, 2018), trained on music drawn with Verovio. Photos stay on your device.</p>
-    <p id="pianoCredit" hidden>Piano: a Steinway model B played by Evan Mazunik, from the
-      <a href="https://theremin.music.uiowa.edu/MISpiano.html" target="_blank" rel="noopener">University of Iowa Musical Instrument Samples (piano)</a>,
-      Electronic Music Studios. Used with thanks.</p>
   </footer>
 </div>
 
@@ -1068,7 +1064,7 @@ const library = STARTERS;
 const PADS = {"mode": "files", "names": ["A7", "A7b913", "A7b9b13", "AMaj7", "Ab7", "Ab7b913", "Ab7b9b13", "AbMaj7", "Abmin7", "Abmin7b5", "Amin7", "Amin7b5", "B7", "B7b913", "B7b9b13", "BMaj7", "Bb7", "Bb7b913", "Bb7b9b13", "BbMaj7", "Bbmin7", "Bbmin7b5", "Bmin7", "Bmin7b5", "C7", "C7b913", "C7b9b13", "CMaj7", "Cmin7", "Cmin7b5", "D7", "D7b913", "D7b9b13", "DMaj7", "Db7", "Db7b913", "Db7b9b13", "DbMaj7", "Dbmin7", "Dbmin7b5", "Dmin7", "Dmin7b5", "E7", "E7b913", "E7b9b13", "EMaj7", "Eb7", "Eb7b913", "Eb7b9b13", "EbMaj7", "Ebmin7", "Ebmin7b5", "Emin7", "Emin7b5", "F7", "F7b913", "F7b9b13", "FMaj7", "Fmin7", "Fmin7b5", "Fsharp7", "Fsharp7b913", "Fsharp7b9b13", "FsharpMaj7", "Fsharpmin7", "Fsharpmin7b5", "G7", "G7b913", "G7b9b13", "GMaj7", "Gmin7", "Gmin7b5"]}; /*PADS-CONFIG*/
 // Photo tab (reading sheet music, src/omr.js + src/omr_ui.js): 'off' = no tab, 'files' = the model
 // files next to the page (OMR_CFG.model, OMR_CFG.meta). Set by the build.
-const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "piano": "piano.json", "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
+const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "sounds": {"piano": "piano.json", "cello": "cello.json", "bassoon": "bassoon.json"}, "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
 const padData = PADS.mode === 'embedded' ? JSON.parse(document.getElementById('pads-data').textContent) : null;
 const PAD_ROOT = ['C','Db','D','Eb','E','F','Fsharp','G','Ab','A','Bb','B'];   // file names by pitch class
 // The 12 chord roots in the order of Paul's table (the ids of the major scales built on them)
@@ -1194,7 +1190,7 @@ function ensureAudio(){
     bus = master;
     applySound();
     decodeBank(); // decode the current bank in the background
-    if(PIANO) Object.keys(PIANO).forEach(getPiano);
+    Object.keys(INSTR).forEach(n => Object.keys(INSTR[n]).forEach(k => getInstr(n, k)));
   }
   if(ctx.state !== 'running') ctx.resume().catch(() => {});
   return true;
@@ -1292,33 +1288,37 @@ function startNote(bufP, rate, when, vel, pre, len, tau, stop){
     src.onended = () => { active = active.filter(x => x !== item); };
   }).catch(() => {});
 }
-/* Piano (Photo tab): University of Iowa piano recordings (Steinway model B, mf), one every 3 semitones
-   from C2 to C6, loaded the first time they are needed (url: piano.json next to the page). A note
-   is played at its written pitch from the nearest recording (at most a semitone away), in the
-   piano's own tuning ("c": one offset for the whole piano), and damped at the end of its length. */
-let PIANO = null, pianoLoading = null;
-function loadPiano(url){
-  if(PIANO) return Promise.resolve(PIANO);
-  if(!pianoLoading) pianoLoading = fetch(url).then(r => { if(!r.ok) throw new Error('piano'); return r.json(); })
-    .then(j => { PIANO = j; if(ctx) Object.keys(j).forEach(getPiano); return j; })
-    .catch(e => { pianoLoading = null; throw e; });
-  return pianoLoading;
+/* Instruments of the Photo tab (University of Iowa recordings, one note every 3 semitones): the piano
+   (Steinway model B, mf, C2-C6), the cello (arco, mf, C2-C5) and the bassoon (mf, Bb1-C5), each loaded
+   the first time it is chosen (OMR_CFG.sounds: name -> json next to the page). A note is played at its
+   written pitch from the nearest recording (at most a semitone away), retuned by its "c" (cents), and
+   damped at the end of its length. The piano keeps its own stretched tuning (one "c" for all). */
+const INSTR = {}, instrLoading = {};
+const INSTR_PLAY = {piano:{pre:0.005, tau:0.08, stop:0.6}, cello:{pre:0.03, tau:0.06, stop:0.4}, bassoon:{pre:0.03, tau:0.05, stop:0.3}};
+function loadInstrument(name, url){
+  if(INSTR[name]) return Promise.resolve(INSTR[name]);
+  if(!instrLoading[name]) instrLoading[name] = fetch(url).then(r => { if(!r.ok) throw new Error(name); return r.json(); })
+    .then(j => { INSTR[name] = j; if(ctx) Object.keys(j).forEach(k => getInstr(name, k)); return j; })
+    .catch(e => { instrLoading[name] = null; throw e; });
+  return instrLoading[name];
 }
-function getPiano(key){
-  const id = 'piano:' + key;
+function getInstr(name, key){
+  const id = name + ':' + key;
   if(!decoded.has(id)){
-    const bin = atob(PIANO[key].d), u = new Uint8Array(bin.length);
+    const bin = atob(INSTR[name][key].d), u = new Uint8Array(bin.length);
     for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     decoded.set(id, new Promise((res, rej) => ctx.decodeAudioData(u.buffer, res, rej))
       .then(buf => { buf._on = findOnset(buf, 0, 0.3); return buf; }));
   }
   return decoded.get(id);
 }
-function pianoAt(midi, when, vel = 1, len = null){
-  if(!PIANO) return;
-  const key = Object.keys(PIANO).reduce((a, b) => Math.abs(b - midi) < Math.abs(a - midi) ? b : a);
-  startNote(getPiano(key), Math.pow(2, (midi - key) / 12 - PIANO[key].c / 1200), when, vel, 0.005, len, 0.08, 0.6);
+function instrAt(name, midi, when, vel = 1, len = null){
+  const b = INSTR[name]; if(!b) return;
+  const key = Object.keys(b).reduce((a, k) => Math.abs(k - midi) < Math.abs(a - midi) ? k : a), o = INSTR_PLAY[name] || INSTR_PLAY.piano;
+  startNote(getInstr(name, key), Math.pow(2, (midi - key) / 12 - b[key].c / 1200), when, vel, o.pre, len, o.tau, o.stop);
 }
+const loadPiano = url => loadInstrument('piano', url);
+const pianoAt = (midi, when, vel, len) => instrAt('piano', midi, when, vel, len);
 function clickAt(when, accent){ // metronome tick
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = 'triangle'; o.frequency.value = accent ? 1760 : 1245;
@@ -1978,7 +1978,10 @@ function spotFor(midi){                           // the lowest spot on the fing
 }
 const photoMaxN = () => Math.max(4, ...omr.lines.flatMap(l => l.tokens.map(t => { const m = NOTE_RE.exec(t), sp = m && spotFor(playable(writtenMidi(m) - 12)); return sp ? sp.n : 0; })));
 const photoLabel = m => NAMES[settings.naming][LETTERS.indexOf(m[1])] + accSym(ALTERS[m[2]]);
-const photoSound = () => settings.photoSound === 'bass' ? settings.tech : 'piano';     // Piano / Pizz / Arco
+// the Photo tab's sound (owner, 2026-12-06: Pizz / Arco at the top, the instrument in a menu in the tab)
+const PHOTO_INSTR = {bass:'Double bass', piano:'Piano', cello:'Cello', bassoon:'Bassoon'};
+const photoInstr = () => settings.photoSound in PHOTO_INSTR && settings.photoSound !== 'bass' && OMR_CFG.sounds && OMR_CFG.sounds[settings.photoSound] ? settings.photoSound : null;
+const photoSound = () => photoInstr() || settings.tech;     // pizz / arco / piano / cello / bassoon
 
 /* drawing */
 function natShape(x, y){
@@ -2438,6 +2441,8 @@ function photoPromptHTML(){
   const controls = omr.lines.length && !omr.busy ? `<div class="pcontrols">
       <div class="tempo-row"><button class="tbtn" data-act="slower" aria-label="Slower">−</button><output id="bpmOut">${settings.bpm}</output><span class="bpm">BPM</span><button class="tbtn" data-act="faster" aria-label="Faster">+</button></div>
       <button class="btn toggle" data-act="metro" aria-pressed="${settings.metro}">${settings.metro ? ICON_SOUND : ICON_MUTE} Metronome: ${settings.metro ? 'On' : 'Off'}</button>
+      <label class="pinst">Instrument <select id="pinst">${Object.entries(PHOTO_INSTR).filter(([k]) => k === 'bass' || (OMR_CFG.sounds && OMR_CFG.sounds[k]))
+        .map(([k, n]) => `<option value="${k}"${(photoInstr() || 'bass') === k ? ' selected' : ''}>${n}${k === 'bass' ? ` (${settings.tech === 'arco' ? 'arco' : 'pizz'})` : ''}</option>`).join('')}</select></label>
       ${OMR_CFG.chords ? `<button class="btn toggle" data-act="pchords" aria-pressed="${!!settings.photoChords}">Chords: ${settings.photoChords ? 'On' : 'Off'}</button>` : ''}
       ${playingAll ? `<button class="btn primary" data-act="pstop">${ICON_STOP} Stop</button>` : `<button class="btn primary" data-act="pall">${ICON_PLAY} Play</button>`}
     </div>
@@ -2718,7 +2723,7 @@ async function omrRead(file){                          // file: a photo file, or
   camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; omr.fresh = null; omr.undo = null; omr.photo = null; explore.cur = null;
   omr.name = file && file.name ? file.name.replace(/\.[^.]+$/, '') : '';
   omr.msg = 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
-  if(photoSound() === 'piano') loadPiano(OMR_CFG.piano).catch(() => {});     // ready by the time it is read
+  if(photoInstr()) loadInstrument(photoInstr(), OMR_CFG.sounds[photoInstr()]).catch(() => {});     // ready by the time it is read
   try{
     let im;
     try{ im = await photoImage(file); }catch(e){ throw new Error('photo'); }
@@ -2908,21 +2913,22 @@ function photoEvents(lis, from = null){
   }
   return {evs, total:t, barStarts};
 }
-function ghostAt(midi, when, piano){                   // a ghost note: the pitch only hinted, short and soft
-  if(piano){ pianoAt(midi, when, 0.3, 0.09); return; }
+function ghostAt(midi, when, inst){                    // a ghost note: the pitch only hinted, short and soft
+  if(inst){ instrAt(inst, midi, when, 0.3, 0.09); return; }
   const {key, rate} = sampleFor(playable(midi - 12));
   startNote(getSample(key), rate, when, 0.35, 0.005, 0.07, 0.02, 0.06);
 }
 function photoAt(when, fn){ seqTimers.push(setTimeout(fn, Math.max(0, (when - ctx.currentTime) * 1000))); }
-async function pianoLoaded(){                          // the piano recordings, loaded and decoded
-  if(!PIANO) omrStatus('Loading the piano…');
-  await loadPiano(OMR_CFG.piano);
-  await Promise.all(Object.keys(PIANO).map(getPiano));
+async function instrLoaded(name){                      // an instrument's recordings, loaded and decoded
+  if(!INSTR[name]) omrStatus(`Loading the ${PHOTO_INSTR[name].toLowerCase()}…`);
+  await loadInstrument(name, OMR_CFG.sounds[name]);
+  await Promise.all(Object.keys(INSTR[name]).map(k => getInstr(name, k)));
 }
 function photoPreview(midi){                           // one note, in the chosen sound (a tapped note)
-  if(photoSound() !== 'piano'){ play(playable(midi - 12), 0, 1, null, 0.8); return; }
+  const inst = photoInstr();
+  if(!inst){ play(playable(midi - 12), 0, 1, null, 0.8); return; }
   const g0 = gen;
-  loadPiano(OMR_CFG.piano).then(() => { if(gen === g0) pianoAt(midi, ctx.currentTime + 0.03, 1, 1.2); }).catch(() => {});
+  loadInstrument(inst, OMR_CFG.sounds[inst]).then(() => { if(gen === g0) instrAt(inst, midi, ctx.currentTime + 0.03, 1, 1.2); }).catch(() => {});
 }
 function photoHear(){                                  // after choosing a sound: let them hear it
   const t = omr.lines.flatMap(l => l.tokens).find(t => NOTE_RE.test(t));
@@ -2931,10 +2937,10 @@ function photoHear(){                                  // after choosing a sound
 let playSeq = 0;                                       // a newer Play or a Stop cancels one still loading
 async function playPhoto(lis, all = false, from = null){
   stopPhoto(); if(!ensureAudio()) return;
-  const my = ++playSeq, piano = photoSound() === 'piano', withChords = !!(OMR_CFG.chords && settings.photoChords);
-  if(piano || withChords){
-    try{ await pianoLoaded(); }
-    catch(e){ if(my === playSeq) omrStatus('The piano could not be loaded. Check the internet connection' + (piano ? ', or choose Pizz or Arco.' : ', or turn the chords off.'), 'bad'); return; }
+  const my = ++playSeq, inst = photoInstr(), withChords = !!(OMR_CFG.chords && settings.photoChords && OMR_CFG.sounds.piano);
+  for(const name of new Set([inst, withChords ? 'piano' : null].filter(Boolean))){
+    try{ await instrLoaded(name); }
+    catch(e){ if(my === playSeq) omrStatus(`The ${PHOTO_INSTR[name].toLowerCase()} could not be loaded. Check the internet connection` + (name === inst ? ', or choose the double bass.' : ', or turn the chords off.'), 'bad'); return; }
     if(my !== playSeq || settings.mode !== 'photo') return;
   }
   const {evs, total, barStarts} = photoEvents(lis, from);
@@ -2957,8 +2963,8 @@ async function playPhoto(lis, all = false, from = null){
   evs.forEach(e => {
     const when = start + e.t * beat;
     if(e.midi != null && !e.cont){
-      if(e.ghost) ghostAt(e.midi, when, piano);                           // x head: short and soft
-      else if(piano) pianoAt(e.midi, when, 1, e.sound * beat * 0.98);     // as written
+      if(e.ghost) ghostAt(e.midi, when, inst);                            // x head: short and soft
+      else if(inst) instrAt(inst, e.midi, when, 1, e.sound * beat * 0.98); // as written
       else playAt(playable(e.midi - 12), when, 1, null, e.sound * beat * 0.96);
     }
     photoAt(when, () => {
@@ -3061,28 +3067,35 @@ $('#board').addEventListener('click', e => {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
   const hit = hitTest(p.x, p.y); if(hit) onTap(hit);
 });
-// Pizz / Arco everywhere; in the Photo tab also Piano (its default), which plays the written pitch
+// Pizz / Arco everywhere (the Photo tab's other instruments are in its own menu)
 function renderTech(){
-  const photo = settings.mode === 'photo', cur = photo ? photoSound() : settings.tech;
-  document.querySelectorAll('.tech button').forEach(b => { b.hidden = b.dataset.tech === 'piano' && !photo; b.setAttribute('aria-pressed', String(b.dataset.tech === cur)); });
+  const cur = settings.mode === 'photo' ? photoSound() : settings.tech;
+  document.querySelectorAll('.tech button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tech === cur)));
 }
 document.querySelector('.tech').addEventListener('click', e => {
   const b = e.target.closest('[data-tech]'), photo = settings.mode === 'photo'; if(!b) return;
   const t = b.dataset.tech; if(t === (photo ? photoSound() : settings.tech)) return;
-  if(t === 'piano') settings.photoSound = 'piano';
-  else { settings.tech = t; if(photo) settings.photoSound = 'bass'; }
+  settings.tech = t; if(photo) settings.photoSound = 'bass';
   saveSettings(); renderTech();
   const wasPlaying = !!along || !!omr.play;
+  if(photo && !wasPlaying) renderPrompt();                            // the menu shows the bass again
   if(photo) stopPhoto();
   stopAll(); if(wasPlaying){ along = null; stopSequence(); renderPrompt(); }
   if(ensureAudio()){
-    if(t !== 'piano') decodeBank();
+    decodeBank();
     if(wasPlaying) return;
     if(photo){ photoHear(); return; }                                  // let them hear the change
     const f = focus(); if(f){ const p = info(f).positions[0]; play(p.midi, 0, 1, p.s, 1.2); }
   }
 });
 renderTech();
+$('#prompt').addEventListener('change', e => {         // the Photo tab's instrument menu
+  if(e.target.id !== 'pinst') return;
+  settings.photoSound = e.target.value; saveSettings();
+  const wasPlaying = !!omr.play; stopPhoto(); stopAll();
+  renderTech(); renderPrompt();
+  if(ensureAudio() && !wasPlaying) photoHear();
+});
 let scoreResize = 0;
 window.addEventListener('resize', () => { clearTimeout(scoreResize); scoreResize = setTimeout(() => { if(settings.mode === 'photo' && $('#pscore') && scoreWidth() !== scoreW) refreshScore(); }, 200); });
 document.addEventListener('visibilitychange', () => { if(document.hidden && omr.cam){ camStop(); if(settings.mode === 'photo') renderPrompt(); } });
@@ -3100,7 +3113,6 @@ if(!CHORD_ROOTS.includes(settings.chordRoot)) settings.chordRoot = 'F';
 if(settings.mode === 'chords' && PADS.mode === 'off') settings.mode = 'explore';
 if(settings.mode === 'photo' && OMR_CFG.mode === 'off') settings.mode = 'explore';
 $('#padCredit').hidden = PADS.mode === 'off';
-$('#omrCredit').hidden = $('#pianoCredit').hidden = OMR_CFG.mode === 'off';
 history.replaceState(null, '', location.pathname + location.search + location.hash);
 route();
 if(view === 'home') render();
