@@ -36,6 +36,14 @@ You see the chord's notes and its arpeggio with fingerings, press Play for a one
 chord pad from Paul Del Nero's *Playing the Changes*, and play along. "Hear the arpeggio"
 plays it on the bass first, so you know what to practise.
 
+**Photo** *(under development)* — Take a photo of a page of printed music, or choose one
+from your library. The whole page is read and written out again as one score. Notes the
+reader is not sure about are marked in orange. Tap a note to fix it, or tap the clef to fix
+the key signature. If a part came out wrong, open the photo, draw a circle around that part,
+and it is read again. Press Play to hear it on the piano (or the bass, pizz or arco), with
+the metronome if you like, and **Download PDF** gives you the score on A4 pages, ready to
+print. The photo never leaves your phone.
+
 On every screen, the **Show** buttons at the top let you hide the staff or the fingerboard
 when you don't need them (each screen remembers its own choice).
 
@@ -71,6 +79,10 @@ no tracking, no cookie banner asking you about your legitimate interests.
 Your progress is stored in your browser's local storage, which means it never leaves
 your device — and also means that clearing your browser data wipes it. Fair trade.
 
+The Photo tab loads two more files the first time you use it: the music reader (a
+22 MB neural network that runs right in your browser, so the photo is never uploaded)
+and the piano sounds.
+
 ---
 
 ## Sound credits
@@ -87,6 +99,17 @@ each note from its measured pitch.
 The chord pads in the Chords tab come from Paul Del Nero's book *Playing the Changes*
 ([playingthechanges.com](https://playingthechanges.com), Berklee Press), and are used
 with the kind permission of the author and Berklee Press. Thank you both.
+
+The piano in the Photo tab is a Steinway model B played by Evan Mazunik, from the same
+[University of Iowa collection](https://theremin.music.uiowa.edu/MISpiano.html): one
+recording every three semitones, with only the mains hum taken out.
+
+## Reading music from photos
+
+The music reader follows the end-to-end method of Jorge Calvo-Zaragoza and David Rizo
+(*End-to-End Neural Optical Music Recognition of Monophonic Scores*, Applied Sciences
+2018, and *Camera-PrIMuS*, ISMIR 2018). This network was trained from scratch on music
+drawn with [Verovio](https://www.verovio.org).
 
 ---
 

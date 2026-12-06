@@ -255,7 +255,6 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .pscroll img{border-bottom:1px dashed var(--line)}
 .psel{fill:var(--accent-soft)}
 .punsure{fill:color-mix(in srgb, var(--tonic) 30%, transparent)}
-.pbad{fill:var(--bad-soft)}
 .ptap{fill:transparent;cursor:pointer}
 .pclef{fill:var(--ink);font:800 30px var(--font-display);text-anchor:middle;dominant-baseline:central}
 .pmeter{fill:var(--ink);font:800 25px var(--font-display);text-anchor:middle;dominant-baseline:central}
@@ -1068,7 +1067,7 @@ const library = STARTERS;
 const PADS = {"mode": "files", "names": ["A7", "A7b913", "A7b9b13", "AMaj7", "Ab7", "Ab7b913", "Ab7b9b13", "AbMaj7", "Abmin7", "Abmin7b5", "Amin7", "Amin7b5", "B7", "B7b913", "B7b9b13", "BMaj7", "Bb7", "Bb7b913", "Bb7b9b13", "BbMaj7", "Bbmin7", "Bbmin7b5", "Bmin7", "Bmin7b5", "C7", "C7b913", "C7b9b13", "CMaj7", "Cmin7", "Cmin7b5", "D7", "D7b913", "D7b9b13", "DMaj7", "Db7", "Db7b913", "Db7b9b13", "DbMaj7", "Dbmin7", "Dbmin7b5", "Dmin7", "Dmin7b5", "E7", "E7b913", "E7b9b13", "EMaj7", "Eb7", "Eb7b913", "Eb7b9b13", "EbMaj7", "Ebmin7", "Ebmin7b5", "Emin7", "Emin7b5", "F7", "F7b913", "F7b9b13", "FMaj7", "Fmin7", "Fmin7b5", "Fsharp7", "Fsharp7b913", "Fsharp7b9b13", "FsharpMaj7", "Fsharpmin7", "Fsharpmin7b5", "G7", "G7b913", "G7b9b13", "GMaj7", "Gmin7", "Gmin7b5"]}; /*PADS-CONFIG*/
 // Photo tab (reading sheet music, src/omr.js + src/omr_ui.js): 'off' = no tab, 'files' = the model
 // files next to the page (OMR_CFG.model, OMR_CFG.meta). Set by the build.
-const OMR_CFG = {mode:'off'}; /*OMR-CONFIG*/
+const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "piano": "piano.json", "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
 const padData = PADS.mode === 'embedded' ? JSON.parse(document.getElementById('pads-data').textContent) : null;
 const PAD_ROOT = ['C','Db','D','Eb','E','F','Fsharp','G','Ab','A','Bb','B'];   // file names by pitch class
 // The 12 chord roots in the order of Paul's table (the ids of the major scales built on them)
@@ -2207,7 +2206,12 @@ function scoreSVGs(W){
     const headOf = kind => sys.head.find(it => it.t.startsWith(kind));
     const mark = (it, x0) => { if(!it) return; xs.push([it, x0]); };
     pen.clef = sys.clef; pen.fifths = sys.fifths;
-    const hc = headOf('clef-'); fg.push(`<g class="psym" data-k="${hc ? hc.li + '-' + hc.ti : ''}">${clefShape(x + 20, sys.clef)}</g>`); mark(hc, x + 20); x += 44;
+    let hc = headOf('clef-');
+    if(!hc){                          // a clef left out of the score (same as before): tap the line's own, to correct the key
+      const f = sys.bars.length && sys.bars[0].items[0], ti = f ? omr.lines[f.li].tokens.findIndex(t => t.startsWith('clef-')) : -1;
+      if(ti >= 0) hc = {t:omr.lines[f.li].tokens[ti], li:f.li, ti};
+    }
+    fg.push(`<g class="psym" data-k="${hc ? hc.li + '-' + hc.ti : ''}">${clefShape(x + 20, sys.clef)}</g>`); mark(hc, x + 20); x += 44;
     if(sys.fifths){
       const n = Math.abs(sys.fifths), rel = keyRel(sys.clef, sys.fifths), hk = headOf('keySignature-');
       fg.push(`<g class="psym" data-k="${hk ? hk.li + '-' + hk.ti : ''}">${rel.map((r, j) => accShape(sys.fifths > 0 ? 1 : -1, x + 6 + j * 10, PY(r), 0.85)).join('')}</g>`);
@@ -2245,11 +2249,6 @@ function scoreSVGs(W){
         x += w;
       });
       tripEnd();
-      // a bar that does not add up to the time signature: light red (the first and last may be shorter)
-      const target = OMR.meterLength(b.meter), n = b.items.filter(it => OMR.units(it.t) != null).length;
-      const skip = b.items.some(it => it.t.startsWith('multirest-')) || (n === 1 && b.items.some(it => it.t.startsWith('rest-whole')));
-      if(target && n && !skip && Math.abs(b.len - target * 16) > 0.01 && !(b.len < target * 16 && (b.bi === 0 || b.last)))
-        bg.push(`<rect class="pbad" x="${x0 + 2}" y="${PY(8) - 8}" width="${Math.max(6, x - x0 - 2)}" height="${PY(0) - PY(8) + 16}" rx="4"/>`);
       if(b.bar){ x += 4 * k; fg.push(penDraw(pen, 'barline', x, `${b.bar.li}-${b.bar.ti}`)); xs.push([b.bar, x]); x += 4 * k; }
       else x += 8 * k;
     });
@@ -2307,8 +2306,14 @@ function scoreWidth(){ const el = $('#prompt .card') || $('#prompt'); return Mat
 function editBarHTML(){
   if(!omr.sel) return '';
   const line = omr.lines[omr.sel.li], t = line && line.tokens[omr.sel.ti]; if(!t) return '';
-  const isNote = NOTE_RE.test(t), isRest = REST_RE.test(t);
+  const isNote = NOTE_RE.test(t), isRest = REST_RE.test(t), isHead = t.startsWith('clef-') || t.startsWith('keySignature-');
   const b = (op, txt, label) => `<button class="btn small" data-act="ped" data-op="${op}"${label ? ` aria-label="${label}"` : ''}>${txt}</button>`;
+  if(isHead){                                        // the key signature: more flats or more sharps
+    const f = lineFifths(omr.sel.li);
+    return `<div class="editbar"><p class="hint"><b>Key signature: ${keyText(f)}</b> · if it is wrong, change it here. The notes change with it.</p><div class="editbtns">`
+      + b('flat', `${accIcon(-1)} One more flat`) + b('sharp', `${accIcon(1)} One more sharp`)
+      + (t.startsWith('keySignature-') ? b('delete', 'Delete') : '') + b('done', 'Done') + '</div></div>';
+  }
   return `<div class="editbar"><p class="hint"><b>${describe(t)}</b>${isNote ? ' · tap the buttons to correct it' : ''}</p><div class="editbtns">`
     + (isNote ? b('up', '▲', 'One step higher') + b('down', '▼', 'One step lower') + b('-1', accIcon(-1), 'Flat') + b('0', accIcon(0), 'Natural') + b('1', accIcon(1), 'Sharp') : '')
     + (isNote || isRest ? b('whole', 'Whole') + b('half', 'Half') + b('quarter', 'Quarter') + b('eighth', 'Eighth') + b('sixteenth', '16th') + b('dot', 'Dot') : '')
@@ -2334,7 +2339,7 @@ function scoreLight(){                                 // the note being played,
   if(svg && svg !== omr.play.sys){ omr.play.sys = svg; if(svg.scrollIntoView) svg.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 /* the score as a PDF to keep or print (owner, 2026-12-06): the same score written out on A4 pages, black
-   on white, without the screen's marks (unsure, red bars, selection, play light). Each page is drawn
+   on white, without the screen's marks (unsure, selection, play light). Each page is drawn
    at 240 dpi and put into a small PDF written here (no library needed). */
 const PDF_W = 900;                                     // the score's width in px across an A4 page
 function scorePrintSVGs(){
@@ -2343,7 +2348,7 @@ function scorePrintSVGs(){
   let html;
   try{ html = scoreSVGs(PDF_W); } finally { [omr.play, omr.sel, omr.fresh] = keep; }
   const box = document.createElement('div'); box.innerHTML = html;
-  box.querySelectorAll('.ptap,.punsure,.psel,.pfresh,.pbad').forEach(e => e.remove());
+  box.querySelectorAll('.ptap,.punsure,.psel,.pfresh').forEach(e => e.remove());
   const font = getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || 'sans-serif';
   const css = `.staff-line{stroke:#000;stroke-width:1.2}.staff-ink{fill:#000}.staff-stroke,.staff-on{stroke:#000;fill:none}`
     + `.pmeter{fill:#000;font:800 25px ${font};text-anchor:middle;dominant-baseline:central}`
@@ -2431,7 +2436,7 @@ function photoPromptHTML(){
         ? `<label class="btn primary big${busy}" for="photoCam">${ICON_CAMERA} Take a photo</label><input type="file" id="photoCam" class="vh" accept="image/*" capture="environment"${off}>`
         : `<button class="btn primary big" data-act="pcam"${off}>${ICON_CAMERA} Take a photo</button>`}
         <label class="btn big${busy}" for="photoFile">${ICON_IMAGE} Choose from library</label><input type="file" id="photoFile" class="vh" accept="image/*"${off}></div>
-      <p class="hint">Take the photo from straight above the page, in good light. One melody per staff; bass clef reads best.</p>
+      <p class="hint">Take the photo from straight above the page, in good light.</p>
     </div>`;
   return `<div class="prompt-head"><p class="instr">Take a photo of printed music, then listen to it.</p></div>
     <p class="pbeta"><b>Under development.</b> The reader can make mistakes: check the notes (orange ones first) before you practise with it.</p>
@@ -2566,7 +2571,7 @@ async function rereadRegion(poly){
   omr.busy = false; omr.view = 'score';
   if(!changed){ omr.undo = null; omr.fresh = null; }
   omr.kind = changed ? 'good' : '';
-  omr.msg = changed ? `Read again: ${changed} symbol${changed > 1 ? 's' : ''} changed (green). Check them; tap a note to correct it by hand.`
+  omr.msg = changed ? `Read again: ${changed} symbol${changed > 1 ? 's' : ''} changed (green). Check them. Tap a note to correct it by hand.`
     : 'Read again: the reader still reads it the same way. Tap the wrong notes in the score to correct them by hand.';
   renderPrompt(); renderBoard();
   const g = omr.fresh && document.querySelector('#pscore .pfresh'); if(g && g.scrollIntoView) g.scrollIntoView({block:'center', behavior:'smooth'});
@@ -2733,8 +2738,8 @@ async function omrRead(file){                          // file: a photo file, or
     omr.lines = lines; omr.view = 'score'; omr.photo = photoURL(im, f); omr.undo = null;
     const unsure = lines.reduce((n, l) => n + l.probs.filter(p => p < UNSURE).length, 0);
     omr.kind = 'good';
-    omr.msg = `The whole page is read (${lines.length} line${lines.length > 1 ? 's' : ''}). Press Play to hear it; tap a note to correct it.`
-      + (unsure ? ` Orange: the reader is not sure (${unsure}), check these first.` : '') + ' A red bar does not add up to the time signature.';
+    omr.msg = `The whole page is read (${lines.length} line${lines.length > 1 ? 's' : ''}). Press Play to hear it. Tap a note to correct it.`
+      + (unsure ? ` Orange: the reader is not sure (${unsure}), check these first.` : '') ;
   }catch(e){
     omr.kind = 'bad';
     omr.msg = e.message === 'photo' ? 'This photo could not be opened. Try another one (JPEG or PNG).'
@@ -2753,10 +2758,49 @@ function photoSelect(li, ti){
   const m = NOTE_RE.exec(omr.lines[li].tokens[ti]);
   if(m && ensureAudio()){ stopAll(); photoPreview(writtenMidi(m)); }
 }
+/* correcting the key signature (owner, 2026-12-06): tap the clef or the key signature at the start of a
+   line, then "One more flat" / "One more sharp". The key is changed from that line on (until a line
+   whose key was already different), and so are the notes: a note that followed the old key follows the
+   new one (B in a key with no flats becomes B flat in F major), a note with its own accidental stays. */
+const FIFTHS_KEY = Object.fromEntries(Object.entries(KEY_FIFTHS).map(([k, v]) => [v, k]));
+const keyText = f => f === 0 ? 'no sharps or flats' : `${Math.abs(f)} ${f > 0 ? '♯' : '♭'} (${FIFTHS_KEY[f].replace('b', '♭').replace('#', '♯')} major)`;
+const ownKey = line => { const t = line.tokens.find(t => t.startsWith('keySignature-')); return t ? KEY_FIFTHS[t.slice(13, -1)] ?? 0 : null; };
+function lineFifths(li){                              // the key in force on line li (carried from the lines above)
+  let f = 0;
+  for(let j = 0; j <= li; j++){ const k = ownKey(omr.lines[j]); if(k != null) f = k; }
+  return f;
+}
+function setKey(li, nf){
+  const old = lineFifths(li), token = `keySignature-${FIFTHS_KEY[nf]}M`;
+  for(let j = li; j < omr.lines.length; j++){
+    const line = omr.lines[j];
+    if(j > li && lineFifths(j) !== old) break;         // a line that already had another key
+    const at = line.tokens.findIndex(t => t.startsWith('keySignature-'));
+    if(at >= 0) line.tokens[at] = token;
+    else {
+      const c = line.tokens.findIndex(t => t.startsWith('clef-')), i = c + 1;
+      line.tokens.splice(i, 0, token); line.xs.splice(i, 0, c >= 0 ? line.xs[c] + 1 : 0); line.probs.splice(i, 0, 1);
+      if(omr.sel && omr.sel.li === j && omr.sel.ti >= i) omr.sel.ti++;
+    }
+    let state = new Map();                             // the accidentals written in the bar
+    line.tokens.forEach((t, ti) => {
+      if(t === 'barline'){ state = new Map(); return; }
+      const grace = t.startsWith('gracenote-'), m = NOTE_RE.exec(grace ? 'note-' + t.slice(10) : t); if(!m) return;
+      const pos = m[1] + m[3], a = ALTERS[m[2]];
+      if(state.has(pos)) return;
+      if(a !== keyAlter(old, m[1])){ state.set(pos, a); return; }
+      const na = keyAlter(nf, m[1]); if(na === a) return;
+      const nt = `note-${m[1]}${ALTER_TXT[na]}${m[3]}_${m[4]}${m[5]}${m[6] || ''}`;
+      line.tokens[ti] = grace ? 'gracenote-' + nt.slice(5) : nt;
+    });
+  }
+  refreshScore(); renderBoard();
+}
 function photoEdit(op){
   if(!omr.sel) return;
   const {li, ti} = omr.sel, line = omr.lines[li], t = line.tokens[ti];
   if(op === 'done'){ omr.sel = null; refreshScore(); return; }
+  if(op === 'flat' || op === 'sharp'){ setKey(li, Math.max(-7, Math.min(7, lineFifths(li) + (op === 'sharp' ? 1 : -1)))); return; }
   if(op === 'delete'){
     let n = 1; while(NOTE_RE.test(t) && (line.tokens[ti + n] === 'tie' || line.tokens[ti + n] === 'ghost')) n++;
     line.tokens.splice(ti, n); line.xs.splice(ti, n); line.probs.splice(ti, n);
