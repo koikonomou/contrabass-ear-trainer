@@ -1766,11 +1766,11 @@ function renderAnswers(){
 const MODES = [
   {id:'explore', t:'Scales', s:'Major and minor, with the metronome', g:'practice', cls:'g-peach'},
   ...(PADS.mode !== 'off' ? [{id:'chords', t:'Chords', s:'Play along with a chord pad', g:'practice', cls:'g-coral'}] : []),
-  {id:'play', t:'Tap & hear', s:'Tap the fingerboard, hear the note', g:'practice', cls:'g-blue'},
   ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo', g:'practice', cls:'g-blue'}] : []),
   {id:'name', t:'Name it', s:'Hear a note, pick its name', g:'ear', cls:'g-lav'},
   {id:'find', t:'Find it', s:'Hear a note, tap the spot', g:'ear', cls:'g-teal'},
-  {id:'read', t:'Read it', s:'See a note, tap the spot', g:'ear', cls:'g-pink'}
+  {id:'read', t:'Read it', s:'See a note, tap the spot', g:'ear', cls:'g-pink'},
+  {id:'play', t:'Tap & hear', s:'Tap the fingerboard, hear the note', g:'ear', cls:'g-blue'}
 ];
 const GROUPS = [{id:'practice', t:'Practise'}, {id:'ear', t:'Ear training'}];
 const keyName = sc => `${noteName(parse(sc.tonic))} ${sc.mode}`;

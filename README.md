@@ -24,6 +24,9 @@ fingerboard.
 **Read it** — A note appears on the staff. Same question: where does your hand go?
 This is the one that turns bass clef from "a puzzle" into "a position."
 
+**Tap & hear** — The whole fingerboard, from the nut up to the octave. Tap any spot and hear
+how that note should sound, with its name and its place on the staff.
+
 **Scales** — Pick a scale (major or minor) and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
@@ -32,9 +35,6 @@ with the metronome. Good for warming up or for just poking at it.
 You see the chord's notes and its arpeggio with fingerings, press Play for a one-minute
 chord pad from Paul Del Nero's *Playing the Changes*, and play along. "Hear the arpeggio"
 plays it on the bass first, so you know what to practise.
-
-**Tap & hear** — The whole fingerboard, from the nut up to the octave. Tap any spot and hear
-how that note should sound, with its name and its place on the staff.
 
 On every screen, the **Show** buttons at the top let you hide the staff or the fingerboard
 when you don't need them (each screen remembers its own choice).
