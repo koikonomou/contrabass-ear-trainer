@@ -142,6 +142,12 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.62)}
 .where small{font:500 12px var(--font-mono)}
 .no-board .board-col{display:none}
 @media (min-width:820px){ .no-board .grid{grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto;width:100%} }
+/* the Photo tab on a computer: a wider page, most of it for the score (owner, 2026-12-06: the staves were too small) */
+.app.is-photo{max-width:1400px}
+@media (min-width:820px){
+  .is-photo .grid{grid-template-columns:minmax(0,1.75fr) minmax(0,.6fr)}
+  .is-photo .no-board .grid{grid-template-columns:minmax(0,1fr);max-width:1200px}
+}
 .staff-card .note-name:empty,.staff-card .where:empty{display:none}
 /* quizzes: a smaller staff and button, so the answers stay on the screen */
 .staff-card.quiz svg{max-width:230px}
@@ -1897,12 +1903,14 @@ let view = 'home', fromHome = false;
 function render(){
   const home = view === 'home';
   $('#app').classList.toggle('at-home', home);
+  if(home) $('#app').classList.remove('is-photo');
   $('#home').hidden = !home; $('#practice').hidden = home; $('#backBtn').hidden = home; $('#credits').hidden = !home;
   const m = MODES.find(x => x.id === settings.mode);
   $('#title').innerHTML = home ? 'Double Bass<small>Ear trainer</small>' : m.t;
   renderTech();
   if(home){ renderHome(); return; }
   $('#practice').classList.toggle('no-board', !shows('neck'));
+  $('#app').classList.toggle('is-photo', settings.mode === 'photo');
   renderKeyBar(); renderViewBar(); renderPrompt(); renderAnswers(); renderBoard();
 }
 // Screens follow the address (#explore, #chords, #name…), so the phone's back gesture works.
@@ -2311,7 +2319,13 @@ function chordVoicing(c){                           // close position between E3
   return [0, 1, 2].map(k => { let m = root; while((m % 12 + 12) % 12 !== c.pcs[k]) m++; return m; }).map(m => m > 69 ? m - 12 : m);
 }
 let scoreW = 0;
-function scoreWidth(){ const el = $('#prompt .card') || $('#prompt'); return Math.max(300, Math.min(960, Math.round((el ? el.clientWidth : 360) - 34))); }
+// the score is laid out at this width and drawn across the card: on a wide card it is drawn larger
+// (up to 1.6 times), so a computer screen shows the staves big enough to read
+function scoreWidth(){
+  const el = $('#prompt .card') || $('#prompt'), cw = Math.round((el ? el.clientWidth : 360) - 34);
+  const zoom = cw >= 600 ? Math.min(1.6, cw / 560) : 1;
+  return Math.max(300, Math.min(960, Math.round(cw / zoom)));
+}
 function editBarHTML(){
   if(!omr.sel) return '';
   const line = omr.lines[omr.sel.li], t = line && line.tokens[omr.sel.ti]; if(!t) return '';
