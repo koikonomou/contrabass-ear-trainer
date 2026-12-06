@@ -1140,8 +1140,10 @@ function activeScales(){ const id = settings.mode === 'chords' ? settings.chordR
 const focus = () => activeScales()[0];
 // Show / hide the staff and the fingerboard, chosen on each tile. Find it needs the fingerboard
 // (you answer on it), Read it needs both, Tap & hear needs the fingerboard; Photo can hide it.
-const VIEW_OPTS = {explore:['staff', 'neck'], chords:['staff', 'neck'], name:['staff', 'neck'], find:['staff'], play:['staff'], photo:['neck']};
-const shows = part => !(VIEW_OPTS[settings.mode] || []).includes(part) || (settings.views[settings.mode] || {})[part] !== false;
+const VIEW_OPTS = {explore:['staff', 'neck'], chords:[], name:['staff', 'neck'], find:['staff'], play:['staff'], photo:['neck']};
+// Chords (Paul Del Nero's pads): no staff and no fingerboard, only the chord's name and notes (owner, 2026-12-06)
+const VIEW_HIDE = {chords:['staff', 'neck']};
+const shows = part => !(VIEW_HIDE[settings.mode] || []).includes(part) && (!(VIEW_OPTS[settings.mode] || []).includes(part) || (settings.views[settings.mode] || {})[part] !== false);
 function scaleFor(midi){
   const f = focus(); if(f) return f;
   const act = activeScales();
@@ -1843,7 +1845,7 @@ function renderPrompt(){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = shows('staff') ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
     nameLine = noteName(ci.root) + ci.type.label;
-    where = !shows('staff') && !shows('neck') ? '' : ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
+    where = ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
     const types = CHORD_TYPES.map(t => `<button class="pill" data-act="ctype" data-type="${t.id}" aria-pressed="${t.id === ci.type.id}">${noteName(ci.root)}${t.label}</button>`).join('');
     const playBtn = !ci.hasPad ? orb('pad', ICON_PLAY, 'Not in this copy', ' disabled')
       : pad ? orb('pad', ICON_STOP, 'Stop')
