@@ -66,12 +66,10 @@ button:disabled{cursor:default}
 .home .label{margin-top:8px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (min-width:760px){ .tiles{grid-template-columns:repeat(3,minmax(0,1fr))} }
-.tile{position:relative;isolation:isolate;overflow:hidden;border-radius:26px;border:1px solid rgba(255,255,255,.07);background:#141418;min-height:168px;padding:14px 15px 15px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;gap:10px;transition:transform .15s ease}
+.tile{position:relative;isolation:isolate;overflow:hidden;border-radius:26px;border:1px solid rgba(255,255,255,.07);background:#141418;min-height:168px;padding:14px 15px 15px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left;gap:10px;transition:transform .15s ease}
 .tile::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--g)}
 .tile:active{transform:scale(.97)}
 .tile.wide{grid-column:1/-1;min-height:118px}
-.tile .tag{font:500 11.5px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:rgba(20,14,12,.75);background:rgba(255,255,255,.45);border-radius:999px;padding:4px 9px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.tile .tag:empty{visibility:hidden}
 .tile b{display:block;font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.05;letter-spacing:-.015em;color:#fff}
 .tile span.sub{display:block;font:500 11.5px/1.35 var(--font-mono);letter-spacing:.04em;color:rgba(255,255,255,.66);margin-top:5px}
 .g-peach{--g:var(--g-peach)} .g-coral{--g:var(--g-coral)} .g-lav{--g:var(--g-lav)} .g-teal{--g:var(--g-teal)} .g-pink{--g:var(--g-pink)} .g-blue{--g:var(--g-blue)}
@@ -1754,16 +1752,11 @@ const MODES = [
 ];
 const GROUPS = [{id:'practice', t:'Practise'}, {id:'ear', t:'Ear training'}];
 const keyName = sc => `${noteName(parse(sc.tonic))} ${sc.mode}`;
-function tileTag(m){
-  if(m.id === 'explore') return keyName(library.find(x => x.id === settings.sel) || library[0]);
-  if(m.id === 'chords'){ const sc = library.find(x => x.id === settings.chordRoot) || library[0], t = CHORD_TYPES.find(x => x.id === settings.chord) || CHORD_TYPES[0]; return noteName(parse(sc.tonic)) + t.label; }
-  return '';
-}
 function renderHome(){
   $('#home').innerHTML = GROUPS.map(g => {
     const ms = MODES.filter(m => m.g === g.id);
     return `<p class="label">${g.t}${g.id === 'ear' ? ' · ' + keyName(library.find(x => x.id === settings.sel) || library[0]) : ''}</p><div class="tiles">`
-      + ms.map((m, i) => `<button class="tile ${m.cls}${ms.length % 2 && i === ms.length - 1 ? ' wide' : ''}" data-go="${m.id}"><span class="tag">${tileTag(m)}</span><span><b>${m.t}</b><span class="sub">${m.s}</span></span></button>`).join('')
+      + ms.map((m, i) => `<button class="tile ${m.cls}${ms.length % 2 && i === ms.length - 1 ? ' wide' : ''}" data-go="${m.id}"><span><b>${m.t}</b><span class="sub">${m.s}</span></span></button>`).join('')
       + '</div>';
   }).join('');
 }
