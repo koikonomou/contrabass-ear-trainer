@@ -1592,7 +1592,7 @@ function accShape(acc, x, y, s = 1){
     ? `<path class="staff-stroke" stroke-width="${1.5 * s}" stroke-linecap="round" d="M${x - 3 * s} ${y - 13 * s} V${y + 4.5 * s} C${x + 1 * s} ${y + 3 * s} ${x + 6 * s} ${y - 0.5 * s} ${x + 5 * s} ${y - 3.5 * s} C${x + 4 * s} ${y - 6.5 * s} ${x} ${y - 5 * s} ${x - 3 * s} ${y - 2 * s}"/>`
     : `<path class="staff-stroke" stroke-width="${1.3 * s}" d="M${x - 2.2 * s} ${y - 9 * s} V${y + 10 * s} M${x + 2.2 * s} ${y - 10 * s} V${y + 9 * s}"/>`
       + `<path class="staff-stroke" stroke-width="${2.6 * s}" d="M${x - 5 * s} ${y - 2 * s} L${x + 5 * s} ${y - 5 * s} M${x - 5 * s} ${y + 5 * s} L${x + 5 * s} ${y + 2 * s}"/>`;
-  let o = ''; for(let i = 0; i < Math.abs(acc); i++) o += one(acc).replace(/M([\d.-]+)/g, (m, v) => 'M' + (Number(v) - i * 9 * s));
+  let o = ''; for(let i = 0; i < Math.abs(acc); i++) o += i ? `<g transform="translate(${-i * 9 * s} 0)">${one(acc)}</g>` : one(acc);   // bb: the second flat to the left (whole shape moved)
   return o;
 }
 function clefAndSig(out, sc, yOf){
@@ -1954,7 +1954,9 @@ const KEY_FIFTHS = {Cb:-7, Gb:-6, Db:-5, Ab:-4, Eb:-3, Bb:-2, F:-1, C:0, G:1, D:
 const DUR_NAME = {whole:'whole note', half:'half note', quarter:'quarter note', eighth:'eighth note', sixteenth:'16th note',
   thirty_second:'32nd note', sixty_fourth:'64th note', double_whole:'double whole note', quadruple_whole:'long'};
 const FLAGS = {eighth:1, sixteenth:2, thirty_second:3, sixty_fourth:4, hundred_twenty_eighth:5};
-const accIcon = a => `<svg viewBox="-9 -14 18 28" width="13" height="20" aria-hidden="true">${a === 0 ? natShape(0, 0) : accShape(a, 0, 0, 0.9)}</svg>`;
+const accIcon = a => a === -2                       // bb is two flats side by side, x the double sharp
+  ? `<svg viewBox="-17 -14 27 28" width="19" height="20" aria-hidden="true">${accShape(-2, 0, 0, 0.9)}</svg>`
+  : `<svg viewBox="-9 -14 18 28" width="13" height="20" aria-hidden="true">${a === 0 ? natShape(0, 0) : a === 2 ? `<path class="staff-stroke" stroke-width="2.6" stroke-linecap="round" d="M-5 -5 L5 5 M5 -5 L-5 5"/>` : accShape(a, 0, 0, 0.9)}</svg>`;
 const ICON_CAMERA = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5h3l1.5-2h5L14 6.5h3v9H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="10" cy="11" r="2.8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
 const ICON_IMAGE = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 14.6l4.2-4.4 3 3 2-2 3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="13.2" cy="7.6" r="1.4" fill="currentColor"/></svg>';
 
@@ -2338,9 +2340,9 @@ function editBarHTML(){
       + (t.startsWith('keySignature-') ? b('delete', 'Delete') : '') + b('done', 'Done') + '</div></div>';
   }
   return `<div class="editbar"><p class="hint"><b>${describe(t)}</b>${isNote ? ' · tap the buttons to correct it' : ''}</p><div class="editbtns">`
-    + (isNote ? b('up', '▲', 'One step higher') + b('down', '▼', 'One step lower') + b('-1', accIcon(-1), 'Flat') + b('0', accIcon(0), 'Natural') + b('1', accIcon(1), 'Sharp') : '')
+    + (isNote ? b('up', '▲', 'One step higher') + b('down', '▼', 'One step lower') + b('-2', accIcon(-2), 'Double flat') + b('-1', accIcon(-1), 'Flat') + b('0', accIcon(0), 'Natural') + b('1', accIcon(1), 'Sharp') + b('2', accIcon(2), 'Double sharp') : '')
     + (isNote || isRest ? ['whole', 'half', 'quarter', 'eighth', 'sixteenth'].map(d => b(d, durIcon(d, isRest), DUR_NAME[d].replace('note', isRest ? 'rest' : 'note'))).join('')
-      + b('dot', durIcon('quarter', isRest, 1), 'Dot') : '')
+      + b('dot', DOT_ICON, 'Dot (half as long again)') : '')
     + (isNote ? b('rest', durIcon('quarter', true), 'Make it a rest') : '') + (isRest ? b('note', durIcon('quarter', false), 'Make it a note') : '')
     + (isNote ? b('copy', '+ ' + durIcon('quarter', false), 'Add a note after it') : '')
     + (isNote || isRest ? b('repeat', `+ ${REPEAT_ICON}`, 'Add a repeat sign (:||) after it') : '')
@@ -2352,6 +2354,7 @@ function editBarHTML(){
 function durIcon(d, rest, dots = 0){
   return `<svg class="durico" viewBox="-11 32 ${26 + 6 * dots} 54" width="${20 + 5 * dots}" height="42" aria-hidden="true">${rest ? restShape(0, d, dots) : noteShape(0, 2, d, dots)}</svg>`;
 }
+const DOT_ICON = '<svg class="durico" viewBox="-6 32 12 54" width="9" height="42" aria-hidden="true"><circle class="staff-ink" cx="0" cy="59" r="3.4"/></svg>';
 const REPEAT_ICON = '<svg class="durico" viewBox="0 32 24 54" width="18" height="42" aria-hidden="true"><circle class="staff-ink" cx="5" cy="54" r="2.2"/><circle class="staff-ink" cx="5" cy="66" r="2.2"/><line class="staff-line" stroke-width="1.8" x1="11" x2="11" y1="36" y2="84"/><line class="staff-line" stroke-width="4.5" x1="18" x2="18" y1="36" y2="84"/></svg>';
 const BAR_ICON = '<svg class="durico" viewBox="0 32 12 54" width="9" height="42" aria-hidden="true"><line class="staff-line" stroke-width="2" x1="6" x2="6" y1="36" y2="84"/></svg>';
 function scoreHTML(){
@@ -2871,7 +2874,7 @@ function photoEdit(op){
       let l = LETTERS.indexOf(L) + (op === 'up' ? 1 : -1), o = Number(oct);
       if(l > 6){ l = 0; o++; } if(l < 0){ l = 6; o--; }
       L = LETTERS[l]; oct = String(o); acc = ALTER_TXT[keyAlter(lineKey(line, ti).fifths, L)];
-    } else if(op === '-1' || op === '0' || op === '1') acc = ALTER_TXT[op];
+    } else if(['-2', '-1', '0', '1', '2'].includes(op)) acc = ALTER_TXT[op];
     else if(op === 'dot') dots = dots ? '' : '.';
     else if(op === 'copy'){
       const x = line.xs[ti], nx = ti + 1 < line.xs.length ? line.xs[ti + 1] : x + 40;
