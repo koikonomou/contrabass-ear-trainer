@@ -33,6 +33,12 @@ You see the chord's notes and its arpeggio with fingerings, press Play for a one
 chord pad from Paul Del Nero's *Playing the Changes*, and play along. "Hear the arpeggio"
 plays it on the bass first, so you know what to practise.
 
+**Tap & hear** — The whole fingerboard, from the nut up to the octave. Tap any spot and hear
+how that note should sound, with its name and its place on the staff.
+
+On every screen, the **Show** buttons at the top let you hide the staff or the fingerboard
+when you don't need them (each screen remembers its own choice).
+
 ---
 
 ## Settings

@@ -76,6 +76,12 @@ button:disabled{cursor:default}
 
 /* practice screen */
 .practice{display:flex;flex-direction:column;gap:14px}
+/* Show: Staff / Fingerboard, per tile */
+.view-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.view-bar .label{margin-right:2px}
+.view-bar .pill{min-height:40px;padding:7px 14px;font-size:14.5px}
+.view-bar .pill svg{width:15px;height:15px}
+.view-bar:empty{display:none}
 .key-btn{display:flex;align-items:center;gap:12px;width:100%;border-radius:20px;border:1px solid var(--line);background:var(--surface);padding:10px 16px;min-height:60px;text-align:left}
 .key-btn .kb-txt{display:flex;flex-direction:column;gap:2px;margin-right:auto}
 .key-btn .kb-val{font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.1}
@@ -278,6 +284,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 
   <section id="practice" class="practice" hidden>
     <button id="keyBtn" class="key-btn" aria-haspopup="dialog"></button>
+    <div id="viewBar" class="view-bar" role="group" aria-label="What to show"></div>
     <main class="grid">
       <div class="col">
         <section class="prompt" id="prompt" aria-live="polite"></section>
@@ -918,11 +925,15 @@ const store = {
 };
 
 /* ---------- settings, stats, scale library ---------- */
-const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', chordShow:true, photoSound:'piano'};
+const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, photoSound:'piano'};
 const savedSettings = store.get('cbet.settings', {});
 const settings = Object.assign({}, DEFAULTS, savedSettings);
 if(savedSettings.key && !savedSettings.sel) settings.sel = savedSettings.key; // older version stored "key"
 delete settings.key; delete settings.range;
+if(!settings.views || typeof settings.views !== 'object') settings.views = {};
+// older version: one "Hide the notes" button on the Chords screen
+if(savedSettings.chordShow === false && !settings.views.chords) settings.views.chords = {staff:false, neck:false};
+delete settings.chordShow;
 const stats = Object.assign({miss:{}, hist:{}}, store.get('cbet.stats', {}));
 stats.hist = stats.hist || {};
 if(savedSettings.volume === 85 || savedSettings.volume == null) settings.volume = 100; // louder default since v9
@@ -1047,6 +1058,10 @@ const scaleLabel = sc => ({name:noteName(parse(sc.tonic)), sub:sc.mode});
 // from the major scale built on that root.
 function activeScales(){ const id = settings.mode === 'chords' ? settings.chordRoot : settings.sel; return [library.find(x => x.id === id) || library[0]]; }
 const focus = () => activeScales()[0];
+// Show / hide the staff and the fingerboard, chosen on each tile. Find it needs the fingerboard
+// (you answer on it), Read it needs both, Tap & hear needs the fingerboard.
+const VIEW_OPTS = {explore:['staff', 'neck'], chords:['staff', 'neck'], name:['staff', 'neck'], find:['staff'], play:['staff']};
+const shows = part => !(VIEW_OPTS[settings.mode] || []).includes(part) || (settings.views[settings.mode] || {})[part] !== false;
 function scaleFor(midi){
   const f = focus(); if(f) return f;
   const act = activeScales();
@@ -1061,7 +1076,7 @@ function activePositions(){
 }
 const pool = () => [...new Set(activePositions().map(p => p.midi))].sort((a, b) => a - b);
 function allPositions(maxN){ const out = []; STRINGS.forEach((st, s) => { for(let n = 0; n <= maxN; n++) out.push({s, n, midi:st.midi + n}); }); return out; }
-const displayMax = () => settings.mode === 'photo' ? photoMaxN() : Math.max(4, ...activePositions().map(p => p.n), ...(settings.mode === 'chords' && PADS.mode !== 'off' ? chordInfo().arp.map(p => p.n) : []));
+const displayMax = () => settings.mode === 'photo' ? photoMaxN() : Math.max(settings.mode === 'play' ? 12 : 4, ...activePositions().map(p => p.n), ...(settings.mode === 'chords' && PADS.mode !== 'off' ? chordInfo().arp.map(p => p.n) : []));
 function fingering(){
   const map = {};
   STRINGS.forEach((st, s) => { map[s + ':0'] = 0; });
@@ -1353,6 +1368,7 @@ function onTap(pos){
   flash = {s:pos.s, n:pos.n, id:Date.now()};
   const mode = settings.mode;
   if(mode === 'explore') return; // metronome tab is for listening
+  if(mode === 'play'){ explore.cur = {s:pos.s, n:pos.n}; stopAll(); play(midi, 0, 1, pos.s); renderPrompt(); renderBoard(); return; }
   if(mode === 'name' || q.target == null || q.solved){ play(midi, 0, 1, pos.s); renderBoard(); return; }
   clearTimeout(autoTimer); stopAll(); play(midi, 0, 1, pos.s);
   if(midi === q.target){ solve(false); return; }
@@ -1479,7 +1495,8 @@ function stopAlong(){ along = null; stopSequence(); stopAll(); if(settings.mode 
 function updateExploreStaff(){
   const box = $('#exStaff'), f = focus(); if(!box || !f) return;
   const cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
-  box.innerHTML = scaleStaffSVG(f, cur) + `<div class="note-name">${cur != null ? nameMidi(cur) : ''}</div><div class="where">${cur != null ? whereText(explore.cur, fingering()) : ''}</div>`;
+  const staff = !shows('staff') ? '' : settings.mode === 'chords' ? (ci => scaleStaffSVG(ci.sc, cur, ci.arp))(chordInfo()) : scaleStaffSVG(f, cur);
+  box.innerHTML = staff + `<div class="note-name">${cur != null ? nameMidi(cur) : ''}</div><div class="where">${cur != null ? whereText(explore.cur, fingering()) : ''}</div>`;
 }
 // Up and down, with the top note played twice (owner, 2026-12-05): 8 notes up, then the top note
 // again and down to the key note = 16 notes, 4 bars of 4/4
@@ -1577,7 +1594,7 @@ function boardDots(){
     if(explore.cur) dots.push({...explore.cur, midi:STRINGS[explore.cur.s].midi + explore.cur.n, kind:'target', ring:true, label:explore.cur.label});
     return dots;
   }
-  if(mode === 'explore'){
+  if(mode === 'explore' || mode === 'play'){
     activePositions().forEach(keyDot);
     if(explore.cur){ const m = STRINGS[explore.cur.s].midi + explore.cur.n; dots.push({...explore.cur, midi:m, kind:'target', ring:true, label:label({midi:m}), finger:fing[explore.cur.s + ':' + explore.cur.n]}); }
     return dots;
@@ -1664,7 +1681,7 @@ function renderPrompt(){
   let top = '', staff, nameLine = '', where = '', controls = '', wide = false, feedback = '';
   if(mode === 'explore'){
     const f = focus(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
-    staff = scaleStaffSVG(f, cur); wide = true;
+    staff = shows('staff') ? scaleStaffSVG(f, cur) : ''; wide = true;
     nameLine = cur != null ? nameMidi(cur) : '';
     where = cur != null ? whereText(explore.cur, fingering()) : 'Choose the tempo and press Play.';
     controls = `<div class="tempo-val"><output id="bpmOut">${settings.bpm}</output><span>BPM</span></div>
@@ -1681,9 +1698,9 @@ function renderPrompt(){
       <p class="hint">${settings.metro ? '4 clicks count you in, then the metronome keeps the beat under the scale.' : '4 clicks count you in, then you hear only the bass.'}</p>`;
   } else if(mode === 'chords'){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
-    staff = settings.chordShow ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
+    staff = shows('staff') ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
     nameLine = noteName(ci.root) + ci.type.label;
-    where = !settings.chordShow ? '' : ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
+    where = !shows('staff') && !shows('neck') ? '' : ci.tones.slice().sort((a, b) => (a.semi % 12) - (b.semi % 12)).map(t => `${noteName(t.sp)} <small>${t.deg}</small>`).join(' · ');
     const types = CHORD_TYPES.map(t => `<button class="pill" data-act="ctype" data-type="${t.id}" aria-pressed="${t.id === ci.type.id}">${noteName(ci.root)}${t.label}</button>`).join('');
     const playBtn = !ci.hasPad ? orb('pad', ICON_PLAY, 'Not in this copy', ' disabled')
       : pad ? orb('pad', ICON_STOP, 'Stop')
@@ -1692,19 +1709,23 @@ function renderPrompt(){
       ${playBtn}
       ${pad ? `<div class="padprog"><i id="padBar"></i></div><p class="hint" id="padTime"></p>` : ''}
       ${padMsg ? `<p class="hint">${padMsg}</p>` : ''}
-      <div class="pills"><button class="pill" data-act="arp">${ICON_PLAY} Hear the arpeggio</button>
-        <button class="pill" data-act="cshow">${settings.chordShow ? ICON_EYE_OFF + ' Hide the notes' : ICON_EYE + ' Show the notes'}</button></div>
+      <div class="pills"><button class="pill" data-act="arp">${ICON_PLAY} Hear the arpeggio</button></div>
       <p class="hint">Chord pads: Paul Del Nero, <i>Playing the Changes</i> (Berklee Press), <a href="https://playingthechanges.com" target="_blank" rel="noopener">playingthechanges.com</a></p>`;
+  } else if(mode === 'play'){
+    const cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
+    staff = shows('staff') ? staffSVG(cur != null ? spell(cur) : null, false, focus()) : '';
+    nameLine = cur != null ? nameMidi(cur) : '';
+    where = cur != null ? whereText(explore.cur, fingering()) : 'Tap any spot on the fingerboard to hear it.';
   } else {
     top = `<p class="instr">${({name:'Hear it, then name it.', find:'Hear it, then find it.', read:'Read it, then find it.'})[mode]}</p><span class="score">${scoreTxt}</span>`;
     const reveal = q.solved || (mode === 'read' && q.showName);
     feedback = `<p class="feedback ${q.kind}">${q.msg || ''}</p>`;
     if(q.target == null){
-      staff = staffSVG(null, false, focus());
+      staff = shows('staff') ? staffSVG(null, false, focus()) : '';
       if(mode !== 'read') controls = orb('start', ICON_PLAY, 'Start') + `<p class="hint">Silent mode off, volume up.</p>`;
     } else {
       const showNote = mode === 'read' || q.solved;
-      staff = staffSVG(showNote ? spell(q.target, q.sc) : null, !showNote, q.sc);
+      staff = shows('staff') ? staffSVG(showNote ? spell(q.target, q.sc) : null, !showNote, q.sc) : '';
       nameLine = reveal ? nameMidi(q.target, q.sc) : '';
       where = q.solved ? whereAll(q.target) : '';
       if(q.solved){
@@ -1745,6 +1766,7 @@ function renderAnswers(){
 const MODES = [
   {id:'explore', t:'Scales', s:'Major and minor, with the metronome', g:'practice', cls:'g-peach'},
   ...(PADS.mode !== 'off' ? [{id:'chords', t:'Chords', s:'Play along with a chord pad', g:'practice', cls:'g-coral'}] : []),
+  {id:'play', t:'Tap & hear', s:'Tap the fingerboard, hear the note', g:'practice', cls:'g-blue'},
   ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo', g:'practice', cls:'g-blue'}] : []),
   {id:'name', t:'Name it', s:'Hear a note, pick its name', g:'ear', cls:'g-lav'},
   {id:'find', t:'Find it', s:'Hear a note, tap the spot', g:'ear', cls:'g-teal'},
@@ -1771,6 +1793,11 @@ function renderKeyBar(){
   } else {
     btn.innerHTML = `<span class="kb-txt"><span class="label">Scale</span><span class="kb-val">${keyName(focus())}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
   }
+}
+function renderViewBar(){
+  const opts = VIEW_OPTS[settings.mode] || [];
+  $('#viewBar').innerHTML = !opts.length ? '' : '<span class="label">Show</span>' + opts.map(k => { const on = shows(k);
+    return `<button class="pill" data-view="${k}" aria-pressed="${on}">${on ? ICON_EYE : ICON_EYE_OFF} ${k === 'staff' ? 'Staff' : 'Fingerboard'}</button>`; }).join('');
 }
 let sheetKind = 'major';
 // Where each list splits into its two rows (the teacher's score order): majors C + flat keys, then
@@ -1802,9 +1829,8 @@ function render(){
   $('#title').innerHTML = home ? 'Double Bass<small>Ear trainer</small>' : m.t;
   renderTech();
   if(home){ renderHome(); return; }
-  // Chords with the notes hidden: no staff and no fingerboard, only the chord and the pad
-  $('#practice').classList.toggle('no-board', settings.mode === 'chords' && !settings.chordShow);
-  renderKeyBar(); renderPrompt(); renderAnswers(); renderBoard();
+  $('#practice').classList.toggle('no-board', !shows('neck'));
+  renderKeyBar(); renderViewBar(); renderPrompt(); renderAnswers(); renderBoard();
 }
 // Screens follow the address (#explore, #chords, #name…), so the phone's back gesture works.
 function route(){
@@ -2345,6 +2371,12 @@ $('#home').addEventListener('click', e => {
 });
 window.addEventListener('hashchange', () => { if(!MODES.some(m => m.id === location.hash.slice(1))) fromHome = false; route(); });
 $('#backBtn').addEventListener('click', goHome);
+$('#viewBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-view]'); if(!b) return;
+  const m = settings.mode, k = b.dataset.view;
+  settings.views[m] = Object.assign({staff:true, neck:true}, settings.views[m], {[k]:!shows(k)});
+  saveSettings(); render();
+});
 const keySheet = $('#keySheet');
 $('#keyBtn').addEventListener('click', () => { sheetKind = focus().mode === 'minor' ? 'minor' : 'major'; renderKeySheet(); openSheet(keySheet); });
 $('#keyGrid').addEventListener('click', e => {
@@ -2379,7 +2411,6 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'arp'){ const ci = chordInfo(); runSequence(ci.arp.concat(ci.arp.slice(0, -1).reverse())); }
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
-  else if(act === 'cshow'){ settings.chordShow = !settings.chordShow; saveSettings(); render(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
   else if(act === 'slower' || act === 'faster') setBpm(settings.bpm + (act === 'faster' ? 4 : -4));
