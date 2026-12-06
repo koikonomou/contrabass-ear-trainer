@@ -1854,7 +1854,6 @@ function renderPrompt(){
       ${playBtn}
       ${pad ? `<div class="padprog"><i id="padBar"></i></div><p class="hint" id="padTime"></p>` : ''}
       ${padMsg ? `<p class="hint">${padMsg}</p>` : ''}
-      <div class="pills"><button class="pill" data-act="arp">${ICON_PLAY} Hear the arpeggio</button></div>
       <p class="hint">Chord pads: Paul Del Nero, <i>Playing the Changes</i> (Berklee Press), <a href="https://playingthechanges.com" target="_blank" rel="noopener">playingthechanges.com</a></p>`;
   } else if(mode === 'play'){
     const cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
@@ -3231,7 +3230,6 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'showname'){ q.showName = true; renderPrompt(); }
   else if(act === 'along') startAlong();
   else if(act === 'pad'){ if(pad) { stopPad(); renderPrompt(); } else startPad(); }
-  else if(act === 'arp'){ const ci = chordInfo(); runSequence(ci.arp.concat(ci.arp.slice(0, -1).reverse())); }
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
   else if(act === 'spad'){ settings.scalePad = b.dataset.v || false; padMsg = ''; saveSettings(); if(along) startAlong(); else renderPrompt(); }
