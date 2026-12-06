@@ -280,6 +280,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .pfresh{fill:color-mix(in srgb, var(--ok) 32%, transparent)}
 .ptrip{fill:var(--ink);font:italic 700 14px var(--font-display);text-anchor:middle}
 .pchord{fill:var(--accent);font:800 12px var(--font-body);text-anchor:middle}
+#scaleChords b{font-weight:600}
+#scaleChords b.on{color:var(--accent)}
+.prange path{stroke:var(--accent);stroke-width:2.5;fill:none}.prange .pflag{fill:var(--accent);stroke:none}
+.pchord.psug{opacity:.55;font-weight:600}
+.pctap{fill:transparent;cursor:pointer}
 .pview .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
 .pscore{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 4px}
 .pscore svg{display:block;width:100%;height:auto;overflow:visible}
@@ -1002,7 +1007,7 @@ const store = {
 };
 
 /* ---------- settings, stats, scale library ---------- */
-const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, photoSound:'piano', photoChords:false};
+const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, photoSound:'piano', photoChords:false, scalePad:false};
 const savedSettings = store.get('cbet.settings', {});
 const settings = Object.assign({}, DEFAULTS, savedSettings);
 if(savedSettings.key && !savedSettings.sel) settings.sel = savedSettings.key; // older version stored "key"
@@ -1494,6 +1499,40 @@ function getPad(name){
   }
   return padCache.get(name);
 }
+// Paul's pads are played freely: the chord is struck about every 2 to 5 s at the pianist's own times, not
+// on a beat (FMaj7: at 0.5, 4.25, 8.8 s…). Under a metronome only the first strike is used, up to just
+// before the second one (found once per pad: the first jump of the level by 1.8 times within 0.1 s, at
+// least 1 s after the start). padAt plays it from `when`, struck again every 1, 2 or 4 beats when it is
+// shorter than the chord, so every attack is on a beat.
+function padClean(buf){
+  if(buf._clean) return buf._clean;
+  const x = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.round(sr / 100), win = Math.round(sr / 20);
+  const n = Math.min(Math.floor((x.length - win) / hop), 1200), e = new Float32Array(n); let mx = 0;
+  for(let i = 0; i < n; i++){ let s = 0; for(let k = i * hop; k < i * hop + win; k++) s += x[k] * x[k]; e[i] = Math.sqrt(s / win); mx = Math.max(mx, e[i]); }
+  let first = 0; while(first < n - 1 && e[first] <= 0.1 * mx) first++;
+  let next = -1;
+  for(let i = first + 100; i < Math.min(n, first + 800); i++) if(e[i] > 1.8 * e[i - 10] && e[i] > 0.15 * mx){ next = i; break; }
+  const start = Math.max(0, first / 100 - 0.03);
+  return buf._clean = {start, span:next > 0 ? Math.max(1.5, (next - first) / 100 - 0.08) : 6};
+}
+// A pad from `when` for `len` s, on the beat of length `beat` (the Photo tab's chords, the Scales tab's
+// accompaniment). It stops with stopAll.
+function padAt(name, when, len, vel = 0.55, beat = 0){
+  const myGen = gen;
+  getPad(name).then(buf => {
+    if(myGen !== gen || ctx.currentTime > when + 0.25) return;      // stopped, or loaded too late for its place
+    const {start, span} = padClean(buf);
+    let step = len;                                                  // strike again every 4, 2 or 1 beats if needed
+    if(beat && span < len) step = beat * ([4, 2, 1].find(k => k * beat <= span + 0.3) || 1);
+    for(let t = 0; t < len - 0.05; t += step){
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buf; src.connect(g); g.connect(bus);
+      const t0 = Math.max(ctx.currentTime + 0.005, when + t), dur = Math.min(step, len - t, span);
+      g.gain.setValueAtTime(vel, t0); src.start(t0, start);
+      g.gain.setTargetAtTime(0, t0 + dur, 0.06); src.stop(t0 + dur + 0.5);
+      const item = {src, g}; active.push(item); src.onended = () => { active = active.filter(x => x !== item); };
+    }
+  }).catch(() => {});
+}
 async function startPad(){
   const ci = chordInfo(); if(!ci.hasPad || !ensureAudio()) return;
   stopPad(); padLoading = true; padMsg = ''; renderPrompt();
@@ -1533,7 +1572,8 @@ let along = null; // running metronome: {next: time of next beat, i: beat number
 function startAlong(){
   const f = focus(); if(!f || !ensureAudio()) return;
   stopSequence(); stopAll();
-  const a = along = {next:ctx.currentTime + 0.5, i:-4, timer:null};
+  const a = along = {next:ctx.currentTime + 0.5, i:-4, timer:null, pads:scaleChords()};
+  if(a.pads) Promise.all([...new Set(a.pads.map(c => c.pad))].map(getPad)).catch(() => { if(along === a){ padMsg = 'The chord pad could not be loaded. Check the internet connection.'; renderPrompt(); } });
   a.timer = setInterval(() => tickAlong(a), 25); // schedule a little ahead, one beat at a time,
   tickAlong(a);                                   // so tempo and sound changes apply right away
   renderPrompt();
@@ -1549,6 +1589,11 @@ function tickAlong(a){
     }
     else {
       if(settings.metro) clickAt(when, i % 4 === 0);
+      if(a.pads && i % 4 === 0){                    // the bar's chord, struck as the bar starts
+        const k = (i / 4) % a.pads.length;
+        padAt(a.pads[k].pad, when, 4 * 60 / settings.bpm, 0.45, 60 / settings.bpm);
+        seqTimers.push(setTimeout(() => { if(along === a) showScaleChord(k); }, Math.max(0, (when - ctx.currentTime) * 1000)));
+      }
       const p = ps[i];
       if(p){
         playAt(p.midi, when, 1, p.s, 60 / settings.bpm * 0.96); // arco: bow until the next note
@@ -1563,6 +1608,22 @@ function tickAlong(a){
       return;
     }
   }
+}
+// Scales: chords as accompaniment, from Paul Del Nero's pads (owner, 2026-12-06), one a bar. 'key': the
+// key's chord all through (Maj7 under a major scale, m7 under a minor one). 'changes': a short progression
+// over the 4 bars of the scale, chosen so the notes of each bar fit its chord:
+// major ii-V-I (F: FMaj7, Gm7, C7, FMaj7), natural minor i-iv-bVII-i (A minor: Am7, Dm7, G7, Am7).
+const scalePadMode = () => PADS.mode === 'off' || !OMR_CFG.chords ? null : settings.scalePad === true ? 'key' : settings.scalePad || null;
+function scaleChords(){                              // [{name, pad}] one a bar (4), or null
+  const mode = scalePadMode(); if(!mode) return null;
+  const I = info(focus());
+  const degs = mode === 'key' ? [[0], [0], [0], [0]].map(([d]) => [d, I.minor ? 'min7' : 'Maj7'])
+    : I.minor ? [[0, 'min7'], [3, 'min7'], [6, '7'], [0, 'min7']] : [[0, 'Maj7'], [1, 'min7'], [4, '7'], [0, 'Maj7']];
+  const out = degs.map(([d, ty]) => { const n = I.notes[d]; return {name:noteName(n) + CHORD_TYPES.find(t => t.id === ty).label, pad:PAD_ROOT[n.pc] + ty}; });
+  return out.every(c => PADS.names.includes(c.pad)) ? out : null;
+}
+function showScaleChord(k){
+  document.querySelectorAll('#scaleChords b').forEach((b, i, all) => b.classList.toggle('on', all.length === 1 || i === k));
 }
 function showCount(n){
   const box = $('#exStaff'); if(!box) return;
@@ -1774,7 +1835,10 @@ function renderPrompt(){
         <button class="pill" data-act="metro" aria-pressed="${settings.metro}">${settings.metro ? ICON_SOUND : ICON_MUTE} Metronome</button>
         <button class="pill" data-act="loop" aria-pressed="${settings.loop}">${ICON_AGAIN} Repeat</button>
       </div>
-      <p class="hint">${settings.metro ? '4 clicks count you in, then the metronome keeps the beat under the scale.' : '4 clicks count you in, then you hear only the bass.'}</p>`;
+      ${PADS.mode !== 'off' && OMR_CFG.chords ? `<div class="pills" role="group" aria-label="Chords under the scale">${[[null, 'No chords'], ['key', 'Key chord'], ['changes', 'Chord changes']].map(([v, t]) => `<button class="pill" data-act="spad" data-v="${v || ''}" aria-pressed="${scalePadMode() === v}">${t}</button>`).join('')}</div>` : ''}
+      ${scaleChords() ? `<p class="hint" id="scaleChords">${(scalePadMode() === 'key' ? scaleChords().slice(0, 1) : scaleChords()).map(c => `<b>${c.name}</b>`).join(' · ')}</p>` : ''}
+      ${scalePadMode() && padMsg ? `<p class="hint">${padMsg}</p>` : ''}
+      <p class="hint">${settings.metro ? '4 clicks count you in, then the metronome keeps the beat under the scale.' : '4 clicks count you in, then you hear only the bass.'}${scalePadMode() === 'key' ? ' The piano plays the chord of the key under it.' : scalePadMode() === 'changes' ? ' The piano plays one chord a bar under it.' : ''}${scalePadMode() ? ' Pads by Paul Del Nero.' : ''}</p>`;
   } else if(mode === 'chords'){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = shows('staff') ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
@@ -1939,7 +2003,7 @@ const omr = {busy:false, msg:'', kind:'', lines:[], session:null, meta:null, sel
 // resolution, focus and exposure as in any photo); computers, which ignore `capture`, show the camera
 // live here instead (getUserMedia, e.g. a laptop's webcam) with a button that takes the photo.
 const CAMERA_APP = 'capture' in HTMLInputElement.prototype;
-if(OMR_CFG.test){ window.omrState = omr; window.omrEvents = lis => photoEvents(lis); }   // local test pages only (build.py --omr-test)
+if(OMR_CFG.test){ window.omrState = omr; window.omrEvents = (lis, f, t) => photoEvents(lis, f, t); window.omrPrint = () => scorePrintSVGs().map(s => s.outerHTML); }   // local test pages only (build.py --omr-test)
 const PH = 120;                                   // line height on screen; the staff space is 12 px
 const UNSURE = 0.95;  // symbols read with less probability are marked. From-scratch model (2026-11-28):
                       // on the real photos all 4 wrong symbols and 0.7 % of the right ones, on 1000
@@ -2112,6 +2176,7 @@ function describe(t){
   if(t === 'tie') return 'tie';
   if(t === 'ghost') return 'ghost note (x): played short and soft';
   if(t === 'tuplet-3') return 'triplet: three notes in the time of two';
+  if(isChord(t)) return 'chord';
   return t;
 }
 /* the score: every line of the photo, one after the other, written out again as one piece of music
@@ -2159,7 +2224,7 @@ function itemWidth(it, fifths){
   if(t.startsWith('clef-')) return 44;
   if(t.startsWith('keySignature-')) return 10 * Math.abs(KEY_FIFTHS[t.slice(13, -1)] ?? 0) + 10;
   if(t.startsWith('timeSignature-')) return 30;
-  if(t === 'tie' || t === 'ghost' || t === 'tuplet-3') return 0;
+  if(t === 'tie' || t === 'ghost' || t === 'tuplet-3' || isChord(t)) return 0;
   if(t.startsWith('multirest-')) return 56;
   const u = OMR.units(t), m = NOTE_RE.exec(t.startsWith('gracenote-') ? 'note-' + t.slice(10) : t);
   let w = 18 + 16 * Math.sqrt((u ?? 8) / 16);
@@ -2168,8 +2233,9 @@ function itemWidth(it, fifths){
   else if(REST_RE.test(t)) w += 6 * (REST_RE.exec(t)[2].length);
   return w;
 }
-function scoreLayout(W){
-  // systems of whole bars that fit W; a bar longer than a whole line is cut where it must be
+function scoreLayout(W, repeatBreak = false){
+  // systems of whole bars that fit W; a bar longer than a whole line is cut where it must be. repeatBreak (the
+  // PDF, owner 2026-12-06): a new line after every :||
   const bars = scoreBars(), systems = [];
   let clef = 'F4', fifths = 0, meter = null, sys = null;
   const headW = () => 44 + (fifths ? 10 * Math.abs(fifths) + 10 : 0) + 8;
@@ -2209,13 +2275,17 @@ function scoreLayout(W){
     }
     cur.bar = bar.bar; sys.bars.push(cur); sys.used += 8;
     if(!bar.items.length && !bar.bar) sys.bars.pop();
+    if(repeatBreak && bar.bar && bar.bar.t === 'barline-repeat' && bi < bars.length - 1){ sys.brk = true; sys = null; }
   });
   return systems;
 }
-function scoreSVGs(W){
-  const systems = scoreLayout(W), out = [];
+// where Play starts and ends (chosen on a note): a line across the staff with a small flag pointing inside
+const rangeMark = (x, dir) => `<g class="prange"><path d="M${x} ${PY(10)} V${PY(-2)}"/><path class="pflag" d="M${x} ${PY(10)} l${9 * dir} 4 l${-9 * dir} 4z"/></g>`;
+function scoreSVGs(W, repeatBreak = false){
+  const systems = scoreLayout(W, repeatBreak), out = [];
   const playing = omr.play ? `${omr.play.li}-${omr.play.ti}` : null, sel = omr.sel ? `${omr.sel.li}-${omr.sel.ti}` : null;
-  const pen = newPen('F4', 0, playing), names = OMR_CFG.chords && settings.photoChords ? noteChords() : null;
+  const rng = omr.range || {}, rf = rng.from && `${rng.from.li}-${rng.from.ti}`, rt = rng.to && `${rng.to.li}-${rng.to.ti}`;
+  const pen = newPen('F4', 0, playing), plan = chordsOn() ? chordPlan() : null, csel = omr.chordSel ? `${omr.chordSel.li}-${omr.chordSel.ti}` : null;
   systems.forEach((sys, si) => {
     pen.sys = si; pen.state = new Map();
     const fg = [], bg = [], taps = [], xs = [];
@@ -2239,7 +2309,7 @@ function scoreSVGs(W){
     x += 6;
     // stretch the bars to the width (not the last line when it is short)
     const natural = sys.bars.reduce((s, b) => s + b.items.reduce((a, it) => a + it.w, 0) + 8, 0);
-    const room = W - 6 - x, last = si === systems.length - 1;
+    const room = W - 6 - x, last = si === systems.length - 1 || sys.brk;   // a short line before a break is not stretched
     const k = natural > 0 && (!last || natural > 0.6 * room) ? Math.min(3, room / natural) : 1;
     let lo = 0, hi = 8;                                          // the notes' range, for the height
     const labels = [];                                           // chord names, just above the highest note
@@ -2256,14 +2326,15 @@ function scoreSVGs(W){
         const m = NOTE_RE.exec(it.t), acc = m && ALTERS[m[2]] !== keyAlter(pen.fifths, m[1]) ? 12 * k : 0;
         let cx = isChange(it.t) ? x + w / 2 : x + Math.min(acc + 11, w / 2 + acc / 2);
         if(m){ const rel = stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef); lo = Math.min(lo, rel - (rel < 4 ? 0 : 6)); hi = Math.max(hi, rel + (rel < 4 ? 6 : 0)); }
-        if(it.t !== 'tie' && it.t !== 'ghost' && it.t !== 'tuplet-3'){ fg.push(penDraw(pen, it.t, cx, id)); xs.push([it, cx]); }
+        if(it.t !== 'tie' && it.t !== 'ghost' && it.t !== 'tuplet-3' && !isChord(it.t)){ fg.push(penDraw(pen, it.t, cx, id)); xs.push([it, cx]); }
+        if(id === rf) fg.push(rangeMark(cx - 13, 1)); if(id === rt) fg.push(rangeMark(cx + 13, -1));
         else penDraw(pen, it.t, cx, id);
         if(trip && eff[ii] != null && eff[ii] !== OMR.units(it.t)){
           trip.xs.push(cx);
           if(m){ const rel = stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef); trip.top = Math.min(trip.top, PY(rel) - (rel < 4 ? 36 : 8)); }
         }
-        const ch = names && names.get(id);
-        if(ch) labels.push([cx, ch.name]);
+        const ch = plan && plan.get(id);
+        if(ch) labels.push([cx, ch.chord ? ch.chord.name : '–', ch.sug, id]);
         x += w;
       });
       tripEnd();
@@ -2271,7 +2342,11 @@ function scoreSVGs(W){
       else x += 8 * k;
     });
     if(pen.tied && pen.last && pen.last.sys === si) pen.ties.push(tieArc(pen.last.x, pen.last.rel, W - 2, pen.last.rel));
-    if(labels.length){ const ly = Math.min(PY(10), PY(hi)) - 6; labels.forEach(([lx, n]) => fg.push(`<text class="pchord" x="${lx}" y="${ly}">${n}</text>`)); hi = Math.max(hi, 10) + 3; }
+    if(labels.length){ const ly = Math.min(PY(10), PY(hi)) - 6;
+      labels.forEach(([lx, n, sug, id]) => {
+        if(id === csel) fg.push(`<rect class="psel" x="${lx - 26}" y="${ly - 15}" width="52" height="20" rx="6"/>`);
+        fg.push(`<text class="pchord${sug ? ' psug' : ''}" x="${lx}" y="${ly}">${n}</text><rect class="pctap" data-chord="${id}" x="${lx - 26}" y="${ly - 16}" width="52" height="22"/>`); });
+      hi = Math.max(hi, 10) + 3; }
     const top = Math.min(PY(10) - 4, PY(hi) - 10), bottom = Math.max(PY(-2) + 4, PY(lo) + 10), h = bottom - top;
     xs.forEach(([it, cx]) => {
       const id = `${it.li}-${it.ti}`, line = omr.lines[it.li];
@@ -2281,7 +2356,8 @@ function scoreSVGs(W){
       taps.push(`<rect class="ptap" data-li="${it.li}" data-ti="${it.ti}" x="${cx - 12}" y="${top}" width="24" height="${h}"/>`);
     });
     let staff = '';
-    for(let r = 0; r <= 8; r += 2) staff += `<line class="staff-line" x1="2" x2="${W - 2}" y1="${PY(r)}" y2="${PY(r)}"/>`;
+    const endX = sys.brk && k === 1 ? Math.min(W - 2, x - 1) : W - 2;          // a short line before a :|| break ends at the :||
+    for(let r = 0; r <= 8; r += 2) staff += `<line class="staff-line" x1="2" x2="${endX}" y1="${PY(r)}" y2="${PY(r)}"/>`;
     staff += `<line class="staff-line" stroke-width="1.6" x1="2" x2="2" y1="${PY(8)}" y2="${PY(0)}"/>`;
     const endRepeat = last && sys.bars.length && sys.bars[sys.bars.length - 1].bar && sys.bars[sys.bars.length - 1].bar.t === 'barline-repeat';
     if(last && !endRepeat) staff += `<line class="staff-line" stroke-width="1.6" x1="${W - 8}" x2="${W - 8}" y1="${PY(8)}" y2="${PY(0)}"/><line class="staff-line" stroke-width="4" x1="${W - 3}" x2="${W - 3}" y1="${PY(8)}" y2="${PY(0)}"/>`;
@@ -2291,34 +2367,99 @@ function scoreSVGs(W){
   return out.join('');
 }
 
-/* chords (the teacher: the 1st, 3rd and 5th notes of the scale make the chord; owner, 2026-12-06: one
-   chord on every note): each note of the line gets the chord built on it from the notes of the key
-   (in a major scale: I ii iii IV V vi vii°), played softly on the piano with it. A note outside the key
-   gets no chord. */
-const TRIAD_Q = ['', 'm', 'm', '', '', 'm', '°'];
+/* chords with Paul Del Nero's pads (owner, 2026-12-06): one chord a bar, played on the pad as the bar
+   starts. The app suggests it from the bar's first note and the key (the chord of that degree: I Maj7,
+   ii m7, iii m7, IV Maj7, V 7, vi m7, vii m7♭5; a note outside the key: 7), shown lighter. Tap a chord
+   name to choose another root and type: that is kept as a symbol 'chord-<pitch class>-<type>' (or
+   'chord-none') just before the note it starts on, so it moves with the notes when they are corrected.
+   A note's edit bar also has "Chord here", for a second chord in a bar. */
 const TONIC = {'-7':'Cb', '-6':'Gb', '-5':'Db', '-4':'Ab', '-3':'Eb', '-2':'Bb', '-1':'F', 0:'C', 1:'G', 2:'D', 3:'A', 4:'E', 5:'B', 6:'F#', 7:'C#'};
 function degreeSpell(fifths, d){                    // scale degree d of the major key -> {L, alter, pc}
   const L = LETTERS[(LETTERS.indexOf(TONIC[fifths][0]) + d) % 7], alter = keyAlter(fifths, L);
   return {L, alter, pc:(LETTER_PC[LETTERS.indexOf(L)] + alter + 12) % 12};
 }
-function noteChords(){                              // 'li-ti' -> {pcs, root, name} for every note in the key
-  const out = new Map();
-  let fifths = 0;
-  scoreBars().forEach(bar => bar.items.forEach(it => {
-    if(it.t.startsWith('keySignature-')){ fifths = KEY_FIFTHS[it.t.slice(13, -1)] ?? 0; return; }
-    const m = NOTE_RE.exec(it.t); if(!m) return;
-    const pc = (writtenMidi(m) % 12 + 12) % 12;
-    const d = [0, 1, 2, 3, 4, 5, 6].find(k => degreeSpell(fifths, k).pc === pc);
-    if(d == null) return;
-    const r = degreeSpell(fifths, d);
-    out.set(`${it.li}-${it.ti}`, {root:pc, pcs:[0, 2, 4].map(k => degreeSpell(fifths, (d + k) % 7).pc),
-      name:NAMES[settings.naming][LETTERS.indexOf(r.L)] + accSym(r.alter) + TRIAD_Q[d]});
-  }));
-  return out;
+const DEGREE_TYPE = ['Maj7', 'min7', 'min7', 'Maj7', '7', 'min7', 'min7b5'];
+const isChord = t => t.startsWith('chord-');
+const ROOT_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'], ROOT_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'],
+  ROOT_PLAIN = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];   // as jazz charts write them
+function rootName(pc, fifths){
+  for(let d = 0; d < 7; d++){ const r = degreeSpell(fifths, d); if(r.pc === pc) return NAMES[settings.naming][LETTERS.indexOf(r.L)] + accSym(r.alter); }
+  const n = (fifths < 0 ? ROOT_FLAT : fifths > 0 ? ROOT_SHARP : ROOT_PLAIN)[pc];
+  return NAMES[settings.naming][LETTERS.indexOf(n[0])] + n.slice(1);
 }
-function chordVoicing(c){                           // close position between E3 and G4, above the line
-  const root = 52 + ((c.root - 52) % 12 + 12) % 12;
-  return [0, 1, 2].map(k => { let m = root; while((m % 12 + 12) % 12 !== c.pcs[k]) m++; return m; }).map(m => m > 69 ? m - 12 : m);
+function chordOf(pc, type, fifths, m){              // -> {pc, type, name, pad}. m: a note to spell the root as
+  const ty = CHORD_TYPES.find(x => x.id === type) || CHORD_TYPES[0];
+  const root = m ? NAMES[settings.naming][LETTERS.indexOf(m[1])] + accSym(ALTERS[m[2]] ?? 0) : rootName(pc, fifths);
+  return {pc, type:ty.id, name:root + ty.label, pad:PAD_ROOT[pc] + ty.id};
+}
+function suggestChord(m, fifths){                   // the chord of the note's degree in the (major) key
+  const pc = (writtenMidi(m) % 12 + 12) % 12, d = [0, 1, 2, 3, 4, 5, 6].find(k => degreeSpell(fifths, k).pc === pc);
+  return chordOf(pc, d == null ? '7' : DEGREE_TYPE[d], fifths, d == null ? m : null);
+}
+function chordPlan(){
+  // 'li-ti' of the note (or rest) where a chord starts -> {chord (null: none), sug (suggested), at (li, ti of
+  // its 'chord-' symbol, if any)}. A bar with a chord symbol uses only its symbols, the others get a suggestion.
+  const plan = new Map();
+  let fifths = 0;
+  scoreBars().forEach(bar => {
+    let pending = null, any = false, first = true;
+    bar.items.forEach(it => {
+      if(it.t.startsWith('keySignature-')){ fifths = KEY_FIFTHS[it.t.slice(13, -1)] ?? 0; return; }
+      if(isChord(it.t)){ pending = it; any = true; return; }
+      if(OMR.units(it.t) == null) return;
+      const id = `${it.li}-${it.ti}`, m = NOTE_RE.exec(it.t);
+      if(pending){
+        const [, pc, type] = pending.t.split('-');
+        plan.set(id, {chord:pending.t === 'chord-none' ? null : chordOf(Number(pc), type, fifths), sug:false, at:pending});
+        pending = null;
+      } else if(first && !bar.items.some(x => isChord(x.t)) && m) plan.set(id, {chord:suggestChord(m, fifths), sug:true});
+      first = false;
+    });
+  });
+  return plan;
+}
+const chordsOn = () => !!(OMR_CFG.chords && settings.photoChords && PADS.mode !== 'off');
+function chordSelect(li, ti){                       // tapped chord name (of the note at li, ti)
+  if(omr.play) stopPhoto();
+  omr.sel = null; omr.chordSel = {li, ti}; refreshScore();
+}
+function chordBarHTML(){
+  const {li, ti} = omr.chordSel, e = chordPlan().get(`${li}-${ti}`); if(!e){ omr.chordSel = null; return ''; }
+  const fifths = lineKey(omr.lines[li], ti).fifths, c = e.chord;
+  const b = (attrs, txt, on) => `<button class="btn small" data-act="pchordset" ${attrs} aria-pressed="${!!on}">${txt}</button>`;
+  return `<div class="editbar"><p class="hint"><b>Chord: ${c ? c.name : 'none'}</b>${e.sug ? ' (suggested)' : ''} · choose the root and the type</p><div class="editbtns">`
+    + [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5].sort((a, b) => a - b).map(pc => b(`data-root="${pc}"`, rootName(pc, fifths), c && c.pc === pc)).join('')
+    + '</div><div class="editbtns">'
+    + CHORD_TYPES.map(t => b(`data-type="${t.id}"`, (c ? rootName(c.pc, fifths) : '') + t.label, c && c.type === t.id)).join('')
+    + '</div><div class="editbtns">'
+    + (e.sug ? '' : b('data-cop="sug"', 'Suggested chord')) + b('data-cop="none"', 'No chord', !c)
+    + (c ? `<button class="btn small" data-act="pchordhear">${ICON_PLAY} Hear it</button>` : '')
+    + b('data-cop="done"', 'Done') + '</div></div>';
+}
+function chordSet(d){                               // a root, a type, "sug", "none" or "done" for omr.chordSel
+  const {li, ti} = omr.chordSel, line = omr.lines[li], e = chordPlan().get(`${li}-${ti}`);
+  if(d.cop === 'done'){ omr.chordSel = null; refreshScore(); return; }
+  const fifths = lineKey(line, ti).fifths, cur = e && e.chord;
+  let token = null;
+  if(d.cop === 'none') token = 'chord-none';
+  else if(d.cop !== 'sug'){
+    const pc = d.root != null ? Number(d.root) : cur ? cur.pc : (writtenMidi(NOTE_RE.exec(line.tokens[ti]) || []) % 12 + 12) % 12;
+    const type = d.type || (cur ? cur.type : 'Maj7');
+    token = `chord-${pc}-${type}`;
+  }
+  const at = e && e.at && e.at.li === li ? e.at.ti : (isChord(line.tokens[ti - 1] || '') ? ti - 1 : -1);
+  let nti = ti;
+  if(at >= 0){
+    if(token) line.tokens[at] = token;
+    else { line.tokens.splice(at, 1); line.xs.splice(at, 1); line.probs.splice(at, 1); nti = ti - 1; }
+  } else if(token){ line.tokens.splice(ti, 0, token); line.xs.splice(ti, 0, line.xs[ti]); line.probs.splice(ti, 0, 1); nti = ti + 1; }
+  omr.chordSel = {li, ti:nti}; refreshScore();
+  if(token && token !== 'chord-none') chordHear();
+}
+function chordHear(){
+  const e = omr.chordSel && chordPlan().get(`${omr.chordSel.li}-${omr.chordSel.ti}`);
+  if(!e || !e.chord || !ensureAudio()) return;
+  stopAll(); padAt(e.chord.pad, ctx.currentTime + 0.05, 2.5);
 }
 let scoreW = 0;
 // the score is laid out at this width and drawn across the card: on a wide card it is drawn larger
@@ -2329,6 +2470,7 @@ function scoreWidth(){
   return Math.max(300, Math.min(960, Math.round(cw / zoom)));
 }
 function editBarHTML(){
+  if(omr.chordSel) return chordBarHTML();
   if(!omr.sel) return '';
   const line = omr.lines[omr.sel.li], t = line && line.tokens[omr.sel.ti]; if(!t) return '';
   const isNote = NOTE_RE.test(t), isRest = REST_RE.test(t), isHead = t.startsWith('clef-') || t.startsWith('keySignature-');
@@ -2345,10 +2487,19 @@ function editBarHTML(){
       + b('dot', DOT_ICON, 'Dot (half as long again)') : '')
     + (isNote ? b('rest', durIcon('quarter', true), 'Make it a rest') : '') + (isRest ? b('note', durIcon('quarter', false), 'Make it a note') : '')
     + (isNote ? b('copy', '+ ' + durIcon('quarter', false), 'Add a note after it') : '')
+    + (isNote && chordsOn() ? b('chord', 'Chord here', 'A chord starting on this note') : '')
     + (isNote || isRest ? b('repeat', `+ ${REPEAT_ICON}`, 'Add a repeat sign (:||) after it') : '')
     + (t === 'barline' ? b('repeat', REPEAT_ICON, 'Make it a repeat sign (:||)') : '') + (t === 'barline-repeat' ? b('plain', BAR_ICON, 'Make it a plain barline') : '')
-    + (isNote || isRest ? `<button class="btn small" data-act="pfrom">${ICON_PLAY} Play from here</button>` : '')
+    + (isNote || isRest ? `<button class="btn small" data-act="prange" data-end="0" aria-pressed="${rangeIs('from', omr.sel.li, omr.sel.ti)}">Start here</button><button class="btn small" data-act="prange" data-end="1" aria-pressed="${rangeIs('to', omr.sel.li, omr.sel.ti)}">End here</button>` : '')
     + b('delete', 'Delete') + b('done', 'Done') + '</div></div>';
+}
+const rangeIs = (k, li, ti) => !!(omr.range && omr.range[k] && omr.range[k].li === li && omr.range[k].ti === ti);
+function rangeSet(end){                                // "Start here" / "End here" on the selected note (again: off)
+  const {li, ti} = omr.sel, k = end ? 'to' : 'from';
+  omr.range = omr.range || {};
+  omr.range[k] = rangeIs(k, li, ti) ? null : {li, ti};
+  if(!omr.range.from && !omr.range.to) omr.range = null;
+  omr.sel = null; renderPrompt();
 }
 // the length buttons show the notes and rests themselves (owner, 2026-12-06: symbols, not names)
 function durIcon(d, rest, dots = 0){
@@ -2382,9 +2533,9 @@ function scorePrintSVGs(){
   const keep = [omr.play, omr.sel, omr.fresh];
   omr.play = omr.sel = omr.fresh = null;
   let html;
-  try{ html = scoreSVGs(PDF_W); } finally { [omr.play, omr.sel, omr.fresh] = keep; }
+  try{ html = scoreSVGs(PDF_W, true); } finally { [omr.play, omr.sel, omr.fresh] = keep; }
   const box = document.createElement('div'); box.innerHTML = html;
-  box.querySelectorAll('.ptap,.punsure,.psel,.pfresh').forEach(e => e.remove());
+  box.querySelectorAll('.ptap,.punsure,.psel,.pfresh,.prange').forEach(e => e.remove());
   const font = getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || 'sans-serif';
   const css = `.staff-line{stroke:#000;stroke-width:1.2}.staff-ink{fill:#000}.staff-stroke,.staff-on{stroke:#000;fill:none}`
     + `.pmeter{fill:#000;font:800 25px ${font};text-anchor:middle;dominant-baseline:central}`
@@ -2463,6 +2614,7 @@ function photoPromptHTML(){
       ${OMR_CFG.chords ? `<button class="btn toggle" data-act="pchords" aria-pressed="${!!settings.photoChords}">Chords: ${settings.photoChords ? 'On' : 'Off'}</button>` : ''}
       ${playingAll ? `<button class="btn primary" data-act="pstop">${ICON_STOP} Stop</button>` : `<button class="btn primary" data-act="pall">${ICON_PLAY} Play</button>`}
     </div>
+    <p class="hint">${omr.range ? `Play goes ${omr.range.from ? 'from the start mark' : 'from the beginning'} ${omr.range.to ? 'to the end mark' : 'to the end'}. <button class="btn small" data-act="prangeclear">Play everything</button>` : 'To play only a part, tap a note and choose Start here or End here.'}</p>
     <div class="pview" role="group" aria-label="Show">${OMR_CFG.test ? `<button class="btn small" data-act="pview" data-view="score" aria-pressed="${view === 'score'}">Score</button><button class="btn small" data-act="pview" data-view="photo" aria-pressed="${view === 'photo'}">${ICON_IMAGE} Mark a mistake on the photo</button>${omr.undo ? '<button class="btn small" data-act="pundo">Undo the new reading</button>' : ''}` : ''}<button class="btn small" data-act="ppdf">Download PDF</button></div>` : '';
   const busy = omr.busy ? ' busy' : '', off = omr.busy ? ' disabled' : '';
   const pick = omr.cam ? `<div class="photo-pick">
@@ -2601,7 +2753,7 @@ async function rereadRegion(poly){
   if(!hits.length){ omrStatus('The circle does not cover a staff. Draw it around the notes that were read wrong.', 'bad'); const p = $('#plasso'); if(p) p.setAttribute('d', ''); return; }
   stopPhoto();
   omr.undo = omr.lines.map(l => ({tokens:l.tokens.slice(), xs:l.xs.slice(), probs:l.probs.slice()}));
-  omr.busy = true; omr.sel = null; omr.fresh = new Set();
+  omr.busy = true; omr.sel = null; omr.range = null; omr.fresh = new Set();
   omrStatus('Reading this part again…'); await pause();
   let changed = 0;
   try{ for(const [li, i0, i1] of hits) changed += await rereadLine(li, i0, i1); }
@@ -2737,7 +2889,7 @@ function pageClef(lines){
 }
 async function omrRead(file){                          // file: a photo file, or the Blob of a photo taken here
   if(omr.busy) return;
-  camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; omr.fresh = null; omr.undo = null; omr.photo = null; explore.cur = null;
+  camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; omr.range = null; omr.fresh = null; omr.undo = null; omr.photo = null; explore.cur = null;
   omr.name = file && file.name ? file.name.replace(/\.[^.]+$/, '') : '';
   omr.msg = 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
   if(photoInstr()) loadInstrument(photoInstr(), OMR_CFG.sounds[photoInstr()]).catch(() => {});     // ready by the time it is read
@@ -2791,7 +2943,7 @@ async function omrRead(file){                          // file: a photo file, or
 function photoSelect(li, ti){
   omr.fresh = null;
   if(omr.play) stopPhoto();                        // correcting stops the music
-  const prev = omr.sel; omr.sel = {li, ti};
+  const prev = omr.sel; omr.sel = {li, ti}; omr.chordSel = null;
   refreshScore();
   const m = NOTE_RE.exec(omr.lines[li].tokens[ti]);
   if(m && ensureAudio()){ stopAll(); photoPreview(writtenMidi(m)); }
@@ -2838,6 +2990,11 @@ function photoEdit(op){
   if(!omr.sel) return;
   const {li, ti} = omr.sel, line = omr.lines[li], t = line.tokens[ti];
   if(op === 'done'){ omr.sel = null; refreshScore(); return; }
+  if(op === 'chord'){                                 // a chord from this note on: the suggested one, to change
+    const m = NOTE_RE.exec(t), c = suggestChord(m, lineKey(line, ti).fifths);
+    if(!isChord(line.tokens[ti - 1] || '')){ line.tokens.splice(ti, 0, `chord-${c.pc}-${c.type}`); line.xs.splice(ti, 0, line.xs[ti]); line.probs.splice(ti, 0, 1); }
+    omr.sel = null; omr.chordSel = {li, ti:ti + (isChord(line.tokens[ti]) ? 1 : 0)}; refreshScore(); return;
+  }
   if(op === 'repeat' || op === 'plain'){                // :|| (after a note or rest, or a barline made one)
     if(isBar(t)) line.tokens[ti] = op === 'repeat' ? 'barline-repeat' : 'barline';
     else {
@@ -2893,7 +3050,7 @@ function photoEdit(op){
 }
 
 /* playing */
-function photoEvents(lis, from = null){
+function photoEvents(lis, from = null, to = null){
   const evs = [], barStarts = new Set();
   let t = 0;
   const seq = [];                                     // the symbols in playing order: a :|| goes back once
@@ -2919,7 +3076,12 @@ function photoEvents(lis, from = null){
     const a = evs[i - 1], b = evs[i];
     if(a.tie && b.midi === a.midi){ b.cont = true; a.sound += b.sound; }
   }
-  if(from){                                            // "Play from here": from that note on
+  if(to){                                              // "End here": up to that note (its first time after the start)
+    const k0 = from ? Math.max(0, evs.findIndex(e => e.li === from.li && e.ti === from.ti)) : 0;
+    const k = evs.findIndex((e, i) => i >= k0 && e.li === to.li && e.ti === to.ti);
+    if(k >= 0){ let n = k + 1; while(n < evs.length && evs[n].cont) n++; evs.length = n; t = evs[n - 1].t + evs[n - 1].len; }
+  }
+  if(from){                                            // "Start here": from that note on
     const k = evs.findIndex(e => e.li === from.li && e.ti === from.ti);
     if(k > 0){
       const t0 = evs[k].t, shift = Math.ceil(t0 - 1e-6) - t0;    // keep the metronome on the beat
@@ -2952,15 +3114,22 @@ function photoHear(){                                  // after choosing a sound
   photoPreview(t ? writtenMidi(NOTE_RE.exec(t)) : 48);         // the first note of the photo, or C3
 }
 let playSeq = 0;                                       // a newer Play or a Stop cancels one still loading
-async function playPhoto(lis, all = false, from = null){
+async function playPhoto(lis, all = false, from = null, to = null){
   stopPhoto(); if(!ensureAudio()) return;
-  const my = ++playSeq, inst = photoInstr(), withChords = !!(OMR_CFG.chords && settings.photoChords && OMR_CFG.sounds.piano);
-  for(const name of new Set([inst, withChords ? 'piano' : null].filter(Boolean))){
+  const my = ++playSeq, inst = photoInstr(), withChords = chordsOn(), plan = withChords ? chordPlan() : null;
+  omr.chordSel = null;
+  if(withChords){
+    omrStatus('Loading the chords…');
+    try{ await Promise.all([...new Set([...plan.values()].filter(e => e.chord).map(e => e.chord.pad))].map(getPad)); }
+    catch(e){ if(my === playSeq) omrStatus('The chords could not be loaded. Check the internet connection, or turn the chords off.', 'bad'); return; }
+    if(my !== playSeq || settings.mode !== 'photo') return;
+  }
+  for(const name of new Set([inst].filter(Boolean))){
     try{ await instrLoaded(name); }
     catch(e){ if(my === playSeq) omrStatus(`The ${PHOTO_INSTR[name].toLowerCase()} could not be loaded. Check the internet connection` + (name === inst ? ', or choose the double bass.' : ', or turn the chords off.'), 'bad'); return; }
     if(my !== playSeq || settings.mode !== 'photo') return;
   }
-  const {evs, total, barStarts} = photoEvents(lis, from);
+  const {evs, total, barStarts} = photoEvents(lis, from, to);
   if(!evs.length) return;
   const beat = 60 / settings.bpm, t0 = ctx.currentTime + 0.3, start = t0 + 4 * beat;
   const p = omr.play = {lis, all, li:null, ti:null};
@@ -2969,11 +3138,11 @@ async function playPhoto(lis, all = false, from = null){
     clickAt(t0 + i * beat, true);
     photoAt(t0 + i * beat, () => { if(omr.play === p) omrStatus(`${'●'.repeat(i + 1)}${'○'.repeat(3 - i)}  ${i < 3 ? 'Get ready…' : 'Start!'}`); });
   }
-  if(withChords){                                      // every note's chord, softly, as long as the note
-    const chords = noteChords();
-    evs.forEach(e => {
-      const c = e.midi != null && !e.cont && !e.ghost && chords.get(`${e.li}-${e.ti}`); if(!c) return;
-      chordVoicing(c).forEach(m => pianoAt(m, start + e.t * beat, 0.3, e.sound * beat * 0.97));
+  if(withChords){                                      // each chord struck where it starts, until the next one
+    const strikes = evs.filter(e => plan.has(`${e.li}-${e.ti}`));
+    strikes.forEach((e, k) => {
+      const c = plan.get(`${e.li}-${e.ti}`).chord, end = k + 1 < strikes.length ? strikes[k + 1].t : total;
+      if(c) padAt(c.pad, start + e.t * beat, (end - e.t) * beat, 0.55, beat);
     });
   }
   if(settings.metro) for(let b = 0; b < Math.ceil(total - 1e-6); b++) clickAt(start + b * beat, barStarts.has(b * 16));
@@ -3030,12 +3199,16 @@ document.querySelectorAll('dialog.sheet').forEach(d => {
   d.addEventListener('click', e => { if(e.target === d || e.target.closest('[data-close]')) closeSheet(d); });
 });
 $('#prompt').addEventListener('click', e => {
+  const ctap = e.target.closest('.pctap');
+  if(ctap){ const [li, ti] = ctap.dataset.chord.split('-').map(Number); chordSelect(li, ti); return; }
   const tap = e.target.closest('.ptap');
   if(tap){ photoSelect(Number(tap.dataset.li), Number(tap.dataset.ti)); return; }
   const b = e.target.closest('[data-act]'); if(!b) return;
   ensureAudio();
   const act = b.dataset.act;
-  if(act === 'pall'){ playPhoto(omr.lines.map((_, i) => i), true); return; }
+  if(act === 'pall'){ const r = omr.range || {}; playPhoto(omr.lines.map((_, i) => i), true, r.from || null, r.to || null); return; }
+  if(act === 'prange'){ rangeSet(b.dataset.end === '1'); return; }
+  if(act === 'prangeclear'){ omr.range = null; renderPrompt(); return; }
   if(act === 'pline'){ playPhoto([Number(b.dataset.li)]); return; }
   if(act === 'pfrom'){ const f = omr.sel; if(f) playPhoto(omr.lines.map((_, i) => i), true, f); return; }
   if(act === 'pchords'){ stopPhoto(); settings.photoChords = !settings.photoChords; saveSettings(); renderPrompt(); return; }
@@ -3047,6 +3220,8 @@ $('#prompt').addEventListener('click', e => {
   if(act === 'pshot'){ camShot(); return; }
   if(act === 'pcamoff'){ camStop(); renderPrompt(); return; }
   if(act === 'ped'){ photoEdit(b.dataset.op); return; }
+  if(act === 'pchordset'){ chordSet(b.dataset); return; }
+  if(act === 'pchordhear'){ chordHear(); return; }
   if(act === 'start' || act === 'next' || act === 'skip') newQuestion(true);
   else if(act === 'replay'){ clearTimeout(autoTimer); stopAll(); play(q.target); }
   else if(act === 'ref'){ stopAll(); playRef(q.target, q.sc); }
@@ -3057,6 +3232,7 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'arp'){ const ci = chordInfo(); runSequence(ci.arp.concat(ci.arp.slice(0, -1).reverse())); }
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
+  else if(act === 'spad'){ settings.scalePad = b.dataset.v || false; padMsg = ''; saveSettings(); if(along) startAlong(); else renderPrompt(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
   else if(act === 'slower' || act === 'faster') setBpm(settings.bpm + (act === 'faster' ? 4 : -4));
