@@ -261,6 +261,24 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .pmeter{fill:var(--ink);font:800 25px var(--font-display);text-anchor:middle;dominant-baseline:central}
 .editbar{display:flex;flex-direction:column;gap:6px}
 .editbtns{display:flex;flex-wrap:wrap;gap:6px}
+.pview{display:flex;gap:6px;flex-wrap:wrap}
+.pbeta{margin:0;padding:8px 12px;border:1px dashed var(--tonic);border-radius:10px;color:var(--muted);font-size:14px}
+.pbeta b{color:var(--tonic)}
+.pphoto{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000}
+.pphoto img{display:block;width:100%;height:auto;max-width:none}
+.pphoto svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.pstaffbox{fill:color-mix(in srgb, var(--accent) 10%, transparent);stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.plasso{fill:color-mix(in srgb, var(--tonic) 25%, transparent);stroke:var(--tonic);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.pfresh{fill:color-mix(in srgb, var(--ok) 32%, transparent)}
+.ptrip{fill:var(--ink);font:italic 700 14px var(--font-display);text-anchor:middle}
+.pchord{fill:var(--accent);font:800 12px var(--font-body);text-anchor:middle}
+.pview .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.pscore{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 4px}
+.pscore svg{display:block;width:100%;height:auto;overflow:visible}
+.pedit{position:sticky;bottom:0;z-index:2;background:var(--bg, #0b0b0d)}
+.pedit:not(:empty){padding:8px 0;border-top:1px solid var(--line)}
+.pon .staff-ink,.pon ellipse{fill:var(--accent)}
+.pon .staff-stroke,.pon .staff-line,.pon ellipse{stroke:var(--accent)}
 .editbtns .btn{min-width:44px}
 
 @media (prefers-reduced-motion: reduce){ .pulse,.flash,.nbtn.shake{animation:none} .tile,.orb{transition:none} }
@@ -387,6 +405,16 @@ const OMR = (() => {
     for (let i = 0; i < n; i++) { sx += xs[i]; sy += ys[i]; sxx += xs[i] * xs[i]; sxy += xs[i] * ys[i]; }
     const a = (n * sxy - sx * sy) / (n * sxx - sx * sx);
     return [a, (sy - a * sx) / n];
+  }
+
+  function polyfit2(xs, ys) {                    // least squares y = a x^2 + b x + c (x centred) -> f(x)
+    const n = xs.length, m = xs.reduce((p, q) => p + q, 0) / n, u = xs.map(x => (x - m) / 1000);
+    const S = k => u.reduce((p, v) => p + v ** k, 0), T = k => u.reduce((p, v, i) => p + v ** k * ys[i], 0);
+    const A = [[S(4), S(3), S(2)], [S(3), S(2), S(1)], [S(2), S(1), n]], B = [T(2), T(1), T(0)];
+    const det = M => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+    const D = det(A); if (Math.abs(D) < 1e-12) return null;
+    const [a, b, c] = [0, 1, 2].map(j => det(A.map((r, i) => r.map((v, k) => k === j ? B[i] : v))) / D);
+    return x => { const v = (x - m) / 1000; return a * v * v + b * v + c; };
   }
 
   // ---------------------------------------------------------------- images
@@ -610,7 +638,7 @@ const OMR = (() => {
   }
 
   function findStaves(gray, { margin = 3.0, angle } = {}) {
-    // -> [{crop, box: [top, bottom, left, right], spacing}], top to bottom. Each crop is the staff
+    // -> [{crop, box: [top, bottom, left, right], spacing, map}], top to bottom. Each crop is the staff
     // resampled straight: its 5 lines horizontal, `spacing` px apart, with `margin` spacings above and
     // below. As staves.find_staves: a band of the photo whose own tilt differs from the page's by more
     // than 0.75 degrees (phone tilted sideways: the staves fan out) is searched again at its tilt; a
@@ -637,7 +665,7 @@ const OMR = (() => {
       else if (width(st) > 1.1 * Math.max(...dups.map(width))) found = found.filter(f => !dups.includes(f)).concat([st]);
     }
     found.sort((p, q) => p.midY - q.midY);
-    return found.map(({ crop, box, spacing }) => ({ crop, box, spacing }));
+    return found.map(({ crop, box, spacing, map, wide }) => ({ crop, box, spacing, map, wide }));
   }
 
   function findAt(gray, angle, margin, rowRange = null, spacingHint = null) {
@@ -679,20 +707,57 @@ const OMR = (() => {
     for (const ch of long) {
       let xs = ch.map(v => v[0]), ss = ch.map(v => v[2]);
       const cs = ch.map(v => v[1]), sp = median(ss);
-      const [center, keep] = fitLine(xs, cs, 0.35 * sp);
+      // a beam running along the staff looks like a sixth line, and ledger lines under or over it like more
+      // lines: the 5 lines found there are one or two spacings off. Where the chain jumps by about one spacing, the rest of it is moved back, so that it is one
+      // straight staff again (which of the two is the real one is decided below, by the lines drawn)
+      for (let k = 1, off = 0; k < cs.length; k++) {
+        const d = ch[k][1] - ch[k - 1][1];
+        const j = Math.round(d / ss[k]);                      // one or two spacings (ledger lines too)
+        if (j && Math.abs(j) <= 2 && Math.abs(d - j * ss[k]) < 0.25 * ss[k]) off += j * ss[k];
+        cs[k] = ch[k][1] - off;
+      }
+      let [center, keep] = fitLine(xs, cs, 0.35 * sp);
+      // a page that bends (a ring binder, a book) bends its staves: then a gentle curve through the chain,
+      // straight on beyond its ends, fits where a straight line misses the staff's ends
+      if (xs.length >= 5) {
+        let use = xs.map(() => true), q = null;
+        for (let it = 0; it < 3; it++) {
+          q = polyfit2(xs.filter((_, k) => use[k]), cs.filter((_, k) => use[k]));
+          if (!q) break;
+          use = xs.map((x, k) => Math.abs(q(x) - cs[k]) < 0.35 * sp);
+          if (use.filter(Boolean).length < 4) { q = null; break; }
+        }
+        const lo = Math.min(...xs.filter((_, k) => use[k])), hi = Math.max(...xs.filter((_, k) => use[k]));
+        const sag = q ? Math.abs(q((lo + hi) / 2) - (q(lo) + q(hi)) / 2) : 0;
+        if (q && use.filter(Boolean).length > keep.filter(Boolean).length - (sag > 0.15 * sp ? 1 : 0) && sag > 0.15 * sp && sag < 2 * sp) {
+          const d = x => (q(x + 1) - q(x - 1)) / 2;
+          center = x => x < lo ? q(lo) + d(lo) * (x - lo) : x > hi ? q(hi) + d(hi) * (x - hi) : q(x);
+          keep = use;
+        }
+      }
       xs = xs.filter((_, k) => keep[k]); ss = ss.filter((_, k) => keep[k]);
       let spacing;
       if (xs.length >= 3) { const [a, b] = polyfit1(xs, ss); spacing = x => a * x + b; }
       else { const mean = ss.reduce((p, q) => p + q, 0) / ss.length; spacing = x => mean; }
-      // where the staff begins and ends: the columns where at least 4 of its 5 lines are drawn
-      const on = new Uint8Array(w);
-      for (let x = 0; x < w; x++) {
-        const c = center(x), s = spacing(x);
-        for (let k = -2; k <= 2; k++) {
-          const yy = Math.min(h - 2, Math.max(1, roundEven(c + k * s)));
-          if (m[(yy - 1) * w + x] || m[yy * w + x] || m[(yy + 1) * w + x]) on[x]++;
+      // where the staff begins and ends: the columns where at least 4 of its 5 lines are drawn. The staff
+      // as fitted, or one spacing higher or lower (a beam along the staff, see above): the one whose
+      // lines are drawn over the most columns (up to two spacings: ledger lines)
+      const linesOn = shift => {
+        const on = new Uint8Array(w);
+        for (let x = 0; x < w; x++) {
+          const s = spacing(x), c = center0(x) + shift * s;
+          for (let k = -2; k <= 2; k++) {
+            const yy = Math.min(h - 2, Math.max(1, roundEven(c + k * s)));
+            if (m[(yy - 1) * w + x] || m[yy * w + x] || m[(yy + 1) * w + x]) on[x]++;
+          }
         }
-      }
+        return on;
+      };
+      const center0 = center;
+      let on = linesOn(0), shift = 0;
+      const full = a => a.reduce((n, v) => n + (v >= 4), 0);
+      for (const sh of [-2, -1, 1, 2]) { const o = linesOn(sh); if (full(o) > 1.2 * full(on)) { on = o; shift = sh; } }
+      if (shift) center = x => center0(x) + shift * spacing(x);
       const span = [];
       for (let x = 0; x < w; x++) {
         let cnt = 0;
@@ -702,18 +767,27 @@ const OMR = (() => {
       if (span.length < 10 * sp) continue;
       const left = span[0], right = span[span.length - 1];
       const x0 = Math.max(0, left - Math.trunc(sp)), x1 = Math.min(w, right + Math.trunc(1.5 * sp));
-      const rows = roundEven((4 + 2 * margin) * sp), cw = x1 - x0, crop = new Uint8Array(rows * cw);
-      for (let i = 0; i < cw; i++) {
-        const x = x0 + i, c = center(x), s = spacing(x);
-        for (let r = 0; r < rows; r++) {                     // cv2.remap, bilinear, border repeated
-          const sy = c + ((r - (rows - 1) / 2) / sp) * s;
-          const yc = Math.min(h - 1, Math.max(0, sy)), y0 = Math.min(h - 2, Math.floor(yc)), fy = yc - y0;
-          crop[r * cw + i] = Math.round((1 - fy) * data[y0 * w + x] + fy * data[(y0 + 1) * w + x]);
+      const rows = roundEven((4 + 2 * margin) * sp);
+      const cut = a => {                                     // the staff from column a to x1, straightened
+        const cw = x1 - a, crop = new Uint8Array(rows * cw);
+        for (let i = 0; i < cw; i++) {
+          const x = a + i, c = center(x), s = spacing(x);
+          for (let r = 0; r < rows; r++) {                   // cv2.remap, bilinear, border repeated
+            const sy = c + ((r - (rows - 1) / 2) / sp) * s;
+            const yc = Math.min(h - 1, Math.max(0, sy)), y0 = Math.min(h - 2, Math.floor(yc)), fy = yc - y0;
+            crop[r * cw + i] = Math.round((1 - fy) * data[y0 * w + x] + fy * data[(y0 + 1) * w + x]);
+          }
         }
-      }
-      const c = center((left + right) / 2);
-      staves.push({ crop: { w: cw, h: rows, data: crop }, box: [Math.trunc(c - (2 + margin) * sp), Math.trunc(c + (2 + margin) * sp), left, right],
-        spacing: sp, midY: photo((left + right) / 2, c)[1], ends: [...photo(left, center(left)), ...photo(right, center(right))] });
+        return { w: cw, h: rows, data: crop };
+      };
+      const c = center((left + right) / 2), mapFrom = a => (i, r) => { const x = a + i; return photo(x, center(x) + ((r - (rows - 1) / 2) / sp) * spacing(x)); };
+      // `wide`: with more room on the left, for a line whose start (the clef) was found a little late
+      // (a shadow, a ring hole); it is read only when the clef read from `crop` is unsure
+      const xw = Math.max(0, left - Math.trunc(2.5 * sp));
+      staves.push({ crop: cut(x0), box: [Math.trunc(c - (2 + margin) * sp), Math.trunc(c + (2 + margin) * sp), left, right],
+        spacing: sp, midY: photo((left + right) / 2, c)[1], ends: [...photo(left, center(left)), ...photo(right, center(right))],
+        // crop pixel (column i, row r) -> where it is in the photo (to draw the staff on the photo)
+        map: mapFrom(x0), wide: xw < x0 ? () => ({ crop: cut(xw), map: mapFrom(xw) }) : null });
     }
     return staves;
   }
@@ -848,14 +922,15 @@ const OMR = (() => {
     }
     const bars = [];
     let cur = [];
-    tokens.forEach((t, i) => { if (t === 'barline') { bars.push(cur); cur = []; } else if (units(t) !== null) cur.push(i); });
+    // a bar with a triplet ("tuplet-3") is left alone: its written lengths do not add up as usual
+    tokens.forEach((t, i) => { if (t === 'barline') { bars.push(cur); cur = []; } else if (t === 'tuplet-3') cur.trip = true; else if (units(t) !== null) cur.push(i); });
     if (cur.length) bars.push(cur);
     const target0 = meterLength(meter);
     if (!target0) return tokens;
     const target = Math.round(target0 * 16), out = tokens.slice();
     bars.forEach((bar, b) => {
       const length = bar.reduce((s, i) => s + units(tokens[i]), 0);
-      if (length === target || !bar.length || (length < target && (b === 0 || b === bars.length - 1))) return;
+      if (bar.trip || length === target || !bar.length || (length < target && (b === 0 || b === bars.length - 1))) return;
       if (bar.length === 1 && tokens[bar[0]].startsWith('rest-whole')) return;
       let best = new Map([[0, [0, []]]]);
       for (const i of bar) {
@@ -925,7 +1000,7 @@ const store = {
 };
 
 /* ---------- settings, stats, scale library ---------- */
-const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, photoSound:'piano'};
+const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, photoSound:'piano', photoChords:false};
 const savedSettings = store.get('cbet.settings', {});
 const settings = Object.assign({}, DEFAULTS, savedSettings);
 if(savedSettings.key && !savedSettings.sel) settings.sel = savedSettings.key; // older version stored "key"
@@ -1057,8 +1132,8 @@ const scaleLabel = sc => ({name:noteName(parse(sc.tonic)), sub:sc.mode});
 function activeScales(){ const id = settings.mode === 'chords' ? settings.chordRoot : settings.sel; return [library.find(x => x.id === id) || library[0]]; }
 const focus = () => activeScales()[0];
 // Show / hide the staff and the fingerboard, chosen on each tile. Find it needs the fingerboard
-// (you answer on it), Read it needs both, Tap & hear needs the fingerboard.
-const VIEW_OPTS = {explore:['staff', 'neck'], chords:['staff', 'neck'], name:['staff', 'neck'], find:['staff'], play:['staff']};
+// (you answer on it), Read it needs both, Tap & hear needs the fingerboard; Photo can hide it.
+const VIEW_OPTS = {explore:['staff', 'neck'], chords:['staff', 'neck'], name:['staff', 'neck'], find:['staff'], play:['staff'], photo:['neck']};
 const shows = part => !(VIEW_OPTS[settings.mode] || []).includes(part) || (settings.views[settings.mode] || {})[part] !== false;
 function scaleFor(midi){
   const f = focus(); if(f) return f;
@@ -1673,7 +1748,7 @@ const ICON_EYE_OFF = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1.8 
 const ICON_CHEV = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const orb = (act, icon, cap, extra = '') => `<button class="orb-btn${act === 'stop' || (act === 'pad' && pad) ? ' stop' : ''}" data-act="${act}"${extra}><span class="orb">${icon}</span>${cap}</button>`;
 function renderPrompt(){
-  if(settings.mode === 'photo'){ $('#prompt').innerHTML = `<div class="card">${photoPromptHTML()}</div>`; camAttach(); return; }
+  if(settings.mode === 'photo'){ $('#prompt').innerHTML = `<div class="card">${photoPromptHTML()}</div>`; camAttach(); markAttach(); return; }
   const mode = settings.mode, el = $('#prompt');
   const scoreTxt = score.total ? `${score.right}/${score.total} first try · streak ${score.streak}` : '';
   let top = '', staff, nameLine = '', where = '', controls = '', wide = false, feedback = '';
@@ -1764,7 +1839,7 @@ function renderAnswers(){
 const MODES = [
   {id:'explore', t:'Scales', s:'Major and minor, with the metronome', g:'practice', cls:'g-peach'},
   ...(PADS.mode !== 'off' ? [{id:'chords', t:'Chords', s:'Play along with a chord pad', g:'practice', cls:'g-coral'}] : []),
-  ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo', g:'practice', cls:'g-blue'}] : []),
+  ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo · under development', g:'practice', cls:'g-blue'}] : []),
   {id:'name', t:'Name it', s:'Hear a note, pick its name', g:'ear', cls:'g-lav'},
   {id:'find', t:'Find it', s:'Hear a note, tap the spot', g:'ear', cls:'g-teal'},
   {id:'read', t:'Read it', s:'See a note, tap the spot', g:'ear', cls:'g-pink'},
@@ -1920,11 +1995,12 @@ function ledgerLines(x, rel){
   for(let r = 10; r <= rel; r += 2) o += `<line class="staff-line" x1="${x - 10}" x2="${x + 10}" y1="${PY(r)}" y2="${PY(r)}"/>`;
   return o;
 }
-function noteShape(x, rel, name, dots, on, small){
+function noteShape(x, rel, name, dots, on, small, ghost){
   const y = PY(rel), s = small ? 0.65 : 1, ink = on ? 'staff-on' : 'staff-ink', stroke = on ? 'staff-on' : 'staff-stroke';
   const whole = ['whole', 'double_whole', 'quadruple_whole'].includes(name), open = whole || name === 'half';
   let o = ledgerLines(x, rel);
-  o += open
+  if(ghost) o += `<path class="${stroke}" stroke-width="2.2" stroke-linecap="round" d="M${x - 5} ${y - 4.5} L${x + 5} ${y + 4.5} M${x + 5} ${y - 4.5} L${x - 5} ${y + 4.5}"/>`;      // ghost note: x head
+  else o += open
     ? `<ellipse class="${stroke}" style="fill:none" stroke-width="${whole ? 2.4 : 2}" cx="${x}" cy="${y}" rx="${(whole ? 7.2 : 6.4) * s}" ry="${(whole ? 5 : 4.6) * s}" transform="rotate(-20 ${x} ${y})"/>`
     : `<ellipse class="${ink}" cx="${x}" cy="${y}" rx="${6.4 * s}" ry="${4.6 * s}" transform="rotate(-20 ${x} ${y})"/>`;
   if(!whole){
@@ -1968,82 +2044,44 @@ function meterShape(x, meter){
   const [a, b] = meter.split('/');
   return `<text class="pmeter" x="${x}" y="${PY(6)}">${a}</text><text class="pmeter" x="${x}" y="${PY(2)}">${b ?? ''}</text>`;
 }
-function layoutXs(line){
-  // where each symbol is drawn: at its place in the photo, except the clef, key and time signature
-  // at the start of the line, which are set one after the other as in print (the model's columns for
-  // them are not reliable)
-  const xs = line.xs.slice();
-  let cur = 6;
-  for(let i = 0; i < line.tokens.length; i++){
-    const t = line.tokens[i];
-    if(t.startsWith('clef-')){ xs[i] = cur + 20; cur += 44; }
-    else if(t.startsWith('keySignature-')){ const n = Math.abs(KEY_FIFTHS[t.slice(13, -1)] ?? 0); xs[i] = cur + 6 + (n - 1) * 5; cur += 10 * n + 8; }
-    else if(t.startsWith('timeSignature-')){ xs[i] = cur + 12; cur += 30; }
-    else break;
-  }
-  return xs;
+/* one pen for both views: draws tokens left to right, keeping clef, key, the accidentals of the bar
+   and ties as a reader needs them */
+function newPen(clef, fifths, playing = -1){ return {clef, fifths, state:new Map(), tied:false, last:null, ties:[], sys:0, playing}; }
+function tieArc(x1, r1, x2, r2){
+  const up = r1 >= 4, y = PY(r1) + (up ? -9 : 9), yb = PY(r2) + (up ? -9 : 9), mid = (x1 + x2) / 2;
+  return `<path class="staff-stroke" stroke-width="1.6" d="M${x1 + 5} ${y} Q${mid} ${(y + yb) / 2 + (up ? -8 : 8)} ${x2 - 5} ${yb}"/>`;
 }
-function lineSVG(line, li){
-  const o = [], W = line.w, toks = line.tokens, xs = layoutXs(line);
-  const playing = omr.play && omr.play.li === li ? omr.play.ti : -1, sel = omr.sel && omr.sel.li === li ? omr.sel.ti : -1;
-  if(sel >= 0) o.push(`<rect class="psel" x="${xs[sel] - 13}" y="2" width="26" height="${PH - 4}" rx="6"/>`);
-  // bars whose notes do not add up to the time signature (as notes.check): a light red background
-  let clef = 'F4', fifths = 0, meter = null, barX = 0, barLen = 0, barCount = 0, lone = false, multi = false, bars = [];
-  const closeBar = x => { bars.push({x0:barX, x1:x, len:barLen, skip:(lone && barCount === 1) || multi}); barX = x; barLen = 0; barCount = 0; lone = multi = false; };
-  toks.forEach((t, i) => {
-    if(t.startsWith('timeSignature-')) meter = t.slice(14);
-    else if(t === 'barline') closeBar(xs[i]);
-    else if(t.startsWith('multirest-')) multi = true;
-    else { const u = OMR.units(t); if(u != null){ barLen += u; barCount++; lone = t.startsWith('rest-whole'); } }
-  });
-  if(barCount || multi) closeBar(W - 4);
-  const target = OMR.meterLength(meter);
-  if(target) bars.forEach((b, k) => {
-    if(b.skip || b.len === target * 16 || (b.len < target * 16 && (k === 0 || k === bars.length - 1))) return;
-    o.push(`<rect class="pbad" x="${b.x0 + 3}" y="${PY(8) - 8}" width="${Math.max(6, b.x1 - b.x0 - 6)}" height="${PY(0) - PY(8) + 16}" rx="4"/>`);
-  });
-  toks.forEach((t, i) => { if(line.probs[i] < UNSURE && i !== sel) o.push(`<rect class="punsure" x="${xs[i] - 11}" y="${PY(8) - 14}" width="22" height="${PY(0) - PY(8) + 28}" rx="6"/>`); });
-  for(let r = 0; r <= 8; r += 2) o.push(`<line class="staff-line" x1="2" x2="${W - 2}" y1="${PY(r)}" y2="${PY(r)}"/>`);
-  // symbols, each at its place in the photo; accidentals as a reader needs them (key, bar)
-  let state = new Map(), tied = false, lastNote = null;
-  const ties = [];
-  toks.forEach((t, i) => {
-    const x = xs[i], on = i === playing;
-    if(t.startsWith('clef-')){ clef = t.slice(5); o.push(clefShape(x, clef)); return; }
-    if(t.startsWith('keySignature-')){
-      fifths = KEY_FIFTHS[t.slice(13, -1)] ?? 0;
-      const rel = keyRel(clef, fifths), x0 = x - (rel.length - 1) * 5;
-      rel.forEach((r, k) => o.push(accShape(fifths > 0 ? 1 : -1, x0 + k * 10, PY(r), 0.85)));
-      return;
-    }
-    if(t.startsWith('timeSignature-')){ o.push(meterShape(x, t.slice(14))); return; }
-    if(t === 'barline'){ o.push(`<line class="staff-line" stroke-width="1.6" x1="${x}" x2="${x}" y1="${PY(8)}" y2="${PY(0)}"/>`); state = new Map(); return; }
-    if(t === 'tie'){ if(lastNote) { lastNote.tie = true; tied = true; } return; }
-    let m = NOTE_RE.exec(t);
-    const grace = t.startsWith('gracenote-');
-    if(grace) m = NOTE_RE.exec('note-' + t.slice(10));
-    if(m){
-      const rel = stepsOf(m[1], Number(m[3])) - clefBottom(clef), a = ALTERS[m[2]], pos = m[1] + m[3];
-      const cur = state.has(pos) ? state.get(pos) : keyAlter(fifths, m[1]);
-      if(a !== cur && !(tied && lastNote && lastNote.pos === pos)){ o.push(anyAcc(a, x - (a === -2 ? 13 : 16), PY(rel))); state.set(pos, a); }
-      o.push(noteShape(x, rel, m[4], m[5].length, on, grace));
-      if(m[6]) o.push(`<path class="staff-stroke" stroke-width="1.6" d="M${x - 7} ${PY(Math.max(10, rel + 3))} a7 7 0 0 1 14 0"/><circle class="staff-ink" cx="${x}" cy="${PY(Math.max(10, rel + 3)) - 2}" r="1.6"/>`);
-      if(tied && lastNote) ties.push([lastNote, {x, rel}]);
-      tied = false;
-      lastNote = {x, rel, pos, tie:false};
-      return;
-    }
-    m = REST_RE.exec(t);
-    if(m){ o.push(restShape(x, m[1], m[2].length, on)); tied = false; return; }
-    if(t.startsWith('multirest-')){ o.push(`<rect class="staff-ink" x="${x - 14}" y="${PY(4) - 3}" width="28" height="6"/><text class="pmeter" x="${x}" y="${PY(11)}">${t.slice(10)}</text>`); return; }
-  });
-  ties.forEach(([a, b]) => {
-    const up = a.rel >= 4, y = PY(a.rel) + (up ? -9 : 9), yb = PY(b.rel) + (up ? -9 : 9), mid = (a.x + b.x) / 2;
-    o.push(`<path class="staff-stroke" stroke-width="1.6" d="M${a.x + 5} ${y} Q${mid} ${(y + yb) / 2 + (up ? -8 : 8)} ${b.x - 5} ${yb}"/>`);
-  });
-  // tap targets
-  toks.forEach((t, i) => o.push(`<rect class="ptap" data-li="${li}" data-ti="${i}" x="${xs[i] - 12}" y="0" width="24" height="${PH}"/>`));
-  return o.join('');
+function penDraw(d, t, x, k){                      // k: the token's id (its index, or 'li-ti' in the score)
+  const on = k === d.playing, g = s => `<g class="psym" data-k="${k}">${s}</g>`;
+  if(t.startsWith('clef-')){ d.clef = t.slice(5); return g(clefShape(x, d.clef)); }
+  if(t.startsWith('keySignature-')){
+    d.fifths = KEY_FIFTHS[t.slice(13, -1)] ?? 0;
+    const rel = keyRel(d.clef, d.fifths), x0 = x - (rel.length - 1) * 5;
+    return g(rel.map((r, j) => accShape(d.fifths > 0 ? 1 : -1, x0 + j * 10, PY(r), 0.85)).join(''));
+  }
+  if(t.startsWith('timeSignature-')) return g(meterShape(x, t.slice(14)));
+  if(t === 'barline'){ d.state = new Map(); return g(`<line class="staff-line" stroke-width="1.6" x1="${x}" x2="${x}" y1="${PY(8)}" y2="${PY(0)}"/>`); }
+  if(t === 'tie'){ if(d.last){ d.last.tie = true; d.tied = true; } return ''; }
+  if(t === 'ghost' || t === 'tuplet-3') return '';                // drawn with the note / above the group
+  let m = NOTE_RE.exec(t);
+  const grace = t.startsWith('gracenote-');
+  if(grace) m = NOTE_RE.exec('note-' + t.slice(10));
+  if(m){
+    const rel = stepsOf(m[1], Number(m[3])) - clefBottom(d.clef), a = ALTERS[m[2]], pos = m[1] + m[3];
+    const cur = d.state.has(pos) ? d.state.get(pos) : keyAlter(d.fifths, m[1]);
+    let o = '';
+    if(a !== cur && !(d.tied && d.last && d.last.pos === pos)){ o += anyAcc(a, x - (a === -2 ? 13 : 16), PY(rel)); d.state.set(pos, a); }
+    o += noteShape(x, rel, m[4], m[5].length, on, grace, d.ghost); d.ghost = false;
+    if(m[6]) o += `<path class="staff-stroke" stroke-width="1.6" d="M${x - 7} ${PY(Math.max(10, rel + 3))} a7 7 0 0 1 14 0"/><circle class="staff-ink" cx="${x}" cy="${PY(Math.max(10, rel + 3)) - 2}" r="1.6"/>`;
+    if(d.tied && d.last) d.ties.push(d.last.sys === d.sys ? tieArc(d.last.x, d.last.rel, x, rel) : tieArc(Math.max(0, x - 34), rel, x, rel));
+    d.tied = false;
+    d.last = {x, rel, pos, sys:d.sys};
+    return g(o);
+  }
+  m = REST_RE.exec(t);
+  if(m){ d.tied = false; return g(restShape(x, m[1], m[2].length, on)); }
+  if(t.startsWith('multirest-')) return g(`<rect class="staff-ink" x="${x - 14}" y="${PY(4) - 3}" width="28" height="6"/><text class="pmeter" x="${x}" y="${PY(11)}">${t.slice(10)}</text>`);
+  return '';
 }
 function describe(t){
   let m = NOTE_RE.exec(t);
@@ -2055,34 +2093,334 @@ function describe(t){
   if(t.startsWith('timeSignature-')) return `time signature ${t.slice(14)}`;
   if(t === 'barline') return 'barline';
   if(t === 'tie') return 'tie';
+  if(t === 'ghost') return 'ghost note (x): played short and soft';
+  if(t === 'tuplet-3') return 'triplet: three notes in the time of two';
   return t;
 }
-function photoLineHTML(line, li){
-  const playingThis = omr.play && !omr.play.all && omr.play.lis[0] === li;
-  const btn = playingThis ? `<button class="btn small" data-act="pstop">${ICON_STOP} Stop</button>`
-    : `<button class="btn small" data-act="pline" data-li="${li}"${omr.busy ? ' disabled' : ''}>${ICON_PLAY} Play line ${li + 1}</button>`;
-  let edit = '';
-  if(omr.sel && omr.sel.li === li){
-    const t = line.tokens[omr.sel.ti], isNote = NOTE_RE.test(t), isRest = REST_RE.test(t);
-    const b = (op, txt, label) => `<button class="btn small" data-act="ped" data-op="${op}"${label ? ` aria-label="${label}"` : ''}>${txt}</button>`;
-    edit = `<div class="editbar"><p class="hint"><b>${describe(t)}</b>${isNote ? ' · tap the buttons to correct it' : ''}</p><div class="editbtns">`
-      + (isNote ? b('up', '▲', 'One step higher') + b('down', '▼', 'One step lower') + b('-1', accIcon(-1), 'Flat') + b('0', accIcon(0), 'Natural') + b('1', accIcon(1), 'Sharp') : '')
-      + (isNote || isRest ? b('whole', 'Whole') + b('half', 'Half') + b('quarter', 'Quarter') + b('eighth', 'Eighth') + b('sixteenth', '16th') + b('dot', 'Dot') : '')
-      + (isNote ? b('copy', '+ Note after') : '')
-      + b('delete', 'Delete') + b('done', 'Done') + '</div></div>';
+/* the score: every line of the photo, one after the other, written out again as one piece of music
+   that fits the screen (bars kept whole, clef and key at the start of each line), played from start
+   to end. The tokens stay in omr.lines (li = line of the photo, ti = token), so correcting works the
+   same as in the photo view. */
+const isChange = t => t.startsWith('clef-') || t.startsWith('keySignature-') || t.startsWith('timeSignature-');
+function effUnits(toks){
+  // how long each note or rest lasts (1/16 quarter), null for other symbols. "tuplet-3" (a triplet) before
+  // a group: its notes keep their written lengths but three last as long as two; the group is the next
+  // notes and rests (in the bar) until they add up to three of the shortest of them
+  const out = toks.map(t => OMR.units(t));
+  for(let i = 0; i < toks.length; i++){
+    if(toks[i] !== 'tuplet-3') continue;
+    const mem = [];
+    for(let j = i + 1; j < toks.length && mem.length < 3 && toks[j] !== 'barline' && toks[j] !== 'tuplet-3'; j++) if(out[j] != null) mem.push(j);
+    if(!mem.length) continue;
+    const b = Math.min(...mem.map(j => OMR.units(toks[j])));
+    let sum = 0;
+    for(const j of mem){ if(sum >= 3 * b - 1e-9) break; sum += OMR.units(toks[j]); out[j] = OMR.units(toks[j]) * 2 / 3; }
   }
-  return `<div class="pline" id="pline${li}">
-    <div class="pline-head"><span class="label">Line ${li + 1}</span>${btn}</div>
-    <div class="pscroll" id="pscroll${li}"><img src="${line.img}" width="${line.w}" height="${PH}" alt="Line ${li + 1} of the photo"><svg id="psvg${li}" viewBox="0 0 ${line.w} ${PH}" width="${line.w}" height="${PH}" role="img" aria-label="Line ${li + 1} as read">${lineSVG(line, li)}</svg></div>
-    ${edit}</div>`;
+  return out;
+}
+function scoreBars(){
+  // the page as bars of {t, li, ti}. A clef, key or time signature that only repeats the one in force
+  // (as at the start of every printed line) is left out; a line that ends without a barline ends a bar.
+  const bars = []; let cur = {items:[], bar:null};
+  let clef = 'F4', key = 'C', meter = null;
+  const close = bar => { if(cur.items.length || bar){ cur.bar = bar; bars.push(cur); } cur = {items:[], bar:null}; };
+  omr.lines.forEach((line, li) => {
+    line.tokens.forEach((t, ti) => {
+      if(t.startsWith('clef-')){ if(t.slice(5) === clef) return; clef = t.slice(5); }
+      else if(t.startsWith('keySignature-')){ const k = t.slice(13, -1); if(k === key) return; key = k; }
+      else if(t.startsWith('timeSignature-')){ const m = t.slice(14); if(m === meter) return; meter = m; }
+      if(t === 'barline'){ close({t, li, ti}); return; }
+      cur.items.push({t, li, ti});
+    });
+    if(cur.items.some(it => !isChange(it.t))) close(null);
+  });
+  close(null);
+  return bars;
+}
+function itemWidth(it, fifths){
+  const t = it.t;
+  if(t.startsWith('clef-')) return 44;
+  if(t.startsWith('keySignature-')) return 10 * Math.abs(KEY_FIFTHS[t.slice(13, -1)] ?? 0) + 10;
+  if(t.startsWith('timeSignature-')) return 30;
+  if(t === 'tie' || t === 'ghost' || t === 'tuplet-3') return 0;
+  if(t.startsWith('multirest-')) return 56;
+  const u = OMR.units(t), m = NOTE_RE.exec(t.startsWith('gracenote-') ? 'note-' + t.slice(10) : t);
+  let w = 18 + 16 * Math.sqrt((u ?? 8) / 16);
+  if(t.startsWith('gracenote-')) w = 16;
+  if(m){ if(ALTERS[m[2]] !== keyAlter(fifths, m[1])) w += 12; w += 6 * m[5].length; }
+  else if(REST_RE.test(t)) w += 6 * (REST_RE.exec(t)[2].length);
+  return w;
+}
+function scoreLayout(W){
+  // systems of whole bars that fit W; a bar longer than a whole line is cut where it must be
+  const bars = scoreBars(), systems = [];
+  let clef = 'F4', fifths = 0, meter = null, sys = null;
+  const headW = () => 44 + (fifths ? 10 * Math.abs(fifths) + 10 : 0) + 8;
+  const newSys = () => { sys = {clef, fifths, meter:null, head:[], bars:[], used:0}; sys.used = headW(); systems.push(sys); };
+  const apply = it => {
+    if(it.t.startsWith('clef-')) clef = it.t.slice(5);
+    else if(it.t.startsWith('keySignature-')) fifths = KEY_FIFTHS[it.t.slice(13, -1)] ?? 0;
+    else if(it.t.startsWith('timeSignature-')) meter = it.t.slice(14);
+  };
+  bars.forEach((bar, bi) => {
+    const len = effUnits(bar.items.map(it => it.t)).reduce((s, u) => s + (u ?? 0), 0);
+    let f = fifths, width = 8;                                     // 8: the barline
+    const ws = bar.items.map(it => { const w = itemWidth(it, f); if(it.t.startsWith('keySignature-')) f = KEY_FIFTHS[it.t.slice(13, -1)] ?? 0; return w; });
+    width += ws.reduce((a, b) => a + b, 0);
+    const piece = items => ({items, len, meter, bi, last:bi === bars.length - 1, nbars:bars.length, bar:null});
+    if(!sys || sys.used + width > W - 4) newSys();
+    // clef / key / time at the start of a line go into its head (where a reader expects them)
+    let k = 0;
+    if(!sys.bars.length) while(k < bar.items.length && isChange(bar.items[k].t)){
+      const it = bar.items[k]; apply(it); sys.head.push(it); k++;
+      sys.clef = clef; sys.fifths = fifths; if(it.t.startsWith('timeSignature-')) sys.meter = meter;
+      sys.used = headW() + (sys.meter ? 30 : 0);
+    }
+    let cur = piece([]); cur.len = len; cur.meter = meter;
+    // a bar longer than a line is cut into pieces of about the same width (not a full line and a scrap)
+    const rest = ws.slice(k).reduce((a, b) => a + b, 0) + 8, room = W - 16 - sys.used;
+    const limit = rest > room ? rest / Math.ceil(rest / room) + 1 : Infinity;
+    let pw = 0;
+    for(; k < bar.items.length; k++){
+      const it = bar.items[k], w = ws[k];
+      if((sys.used + w > W - 12 || (pw + w > limit && w > 0)) && (cur.items.length || sys.bars.length)){   // cut the bar: go on in the next line
+        pw = 0;
+        if(cur.items.length){ cur.cut = true; sys.bars.push(cur); }
+        newSys(); cur = piece([]); cur.len = len; cur.meter = meter; cur.cont = true;
+      }
+      apply(it); cur.items.push({...it, w}); sys.used += w; pw += w;
+    }
+    cur.bar = bar.bar; sys.bars.push(cur); sys.used += 8;
+    if(!bar.items.length && !bar.bar) sys.bars.pop();
+  });
+  return systems;
+}
+function scoreSVGs(W){
+  const systems = scoreLayout(W), out = [];
+  const playing = omr.play ? `${omr.play.li}-${omr.play.ti}` : null, sel = omr.sel ? `${omr.sel.li}-${omr.sel.ti}` : null;
+  const pen = newPen('F4', 0, playing), names = OMR_CFG.chords && settings.photoChords ? noteChords() : null;
+  systems.forEach((sys, si) => {
+    pen.sys = si; pen.state = new Map();
+    const fg = [], bg = [], taps = [], xs = [];
+    let x = 8;
+    // head: clef, key (and the time signature where it starts or changes)
+    const headOf = kind => sys.head.find(it => it.t.startsWith(kind));
+    const mark = (it, x0) => { if(!it) return; xs.push([it, x0]); };
+    pen.clef = sys.clef; pen.fifths = sys.fifths;
+    const hc = headOf('clef-'); fg.push(`<g class="psym" data-k="${hc ? hc.li + '-' + hc.ti : ''}">${clefShape(x + 20, sys.clef)}</g>`); mark(hc, x + 20); x += 44;
+    if(sys.fifths){
+      const n = Math.abs(sys.fifths), rel = keyRel(sys.clef, sys.fifths), hk = headOf('keySignature-');
+      fg.push(`<g class="psym" data-k="${hk ? hk.li + '-' + hk.ti : ''}">${rel.map((r, j) => accShape(sys.fifths > 0 ? 1 : -1, x + 6 + j * 10, PY(r), 0.85)).join('')}</g>`);
+      mark(hk, x + 6 + (n - 1) * 5); x += 10 * n + 10;
+    }
+    if(sys.meter){ const ht = headOf('timeSignature-'); fg.push(penDraw(pen, ht.t, x + 14, `${ht.li}-${ht.ti}`)); mark(ht, x + 14); x += 30; }
+    x += 6;
+    // stretch the bars to the width (not the last line when it is short)
+    const natural = sys.bars.reduce((s, b) => s + b.items.reduce((a, it) => a + it.w, 0) + 8, 0);
+    const room = W - 6 - x, last = si === systems.length - 1;
+    const k = natural > 0 && (!last || natural > 0.6 * room) ? Math.min(3, room / natural) : 1;
+    let lo = 0, hi = 8;                                          // the notes' range, for the height
+    const labels = [];                                           // chord names, just above the highest note
+    sys.bars.forEach(b => {
+      const x0 = x, eff = effUnits(b.items.map(it => it.t));
+      let trip = null;                                           // the triplet being drawn: its notes' places
+      const tripEnd = () => { if(trip && trip.xs.length){ const tx = trip.xs.reduce((p, q) => p + q, 0) / trip.xs.length, ty = Math.min(PY(10), trip.top - 8);
+        fg.push(`<text class="ptrip" x="${tx}" y="${ty}">3</text>`); hi = Math.max(hi, (84 - ty) / 6 + 3); } trip = null; };
+      b.items.forEach((it, ii) => {
+        const w = it.w * k, id = `${it.li}-${it.ti}`;
+        if(it.t === 'tuplet-3'){ tripEnd(); trip = {xs:[], top:PY(8)}; }
+        else if(trip && eff[ii] != null && eff[ii] === OMR.units(it.t)) tripEnd();     // past the group
+        pen.ghost = !!(b.items[ii + 1] && b.items[ii + 1].t === 'ghost');
+        const m = NOTE_RE.exec(it.t), acc = m && ALTERS[m[2]] !== keyAlter(pen.fifths, m[1]) ? 12 * k : 0;
+        let cx = isChange(it.t) ? x + w / 2 : x + Math.min(acc + 11, w / 2 + acc / 2);
+        if(m){ const rel = stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef); lo = Math.min(lo, rel - (rel < 4 ? 0 : 6)); hi = Math.max(hi, rel + (rel < 4 ? 6 : 0)); }
+        if(it.t !== 'tie' && it.t !== 'ghost' && it.t !== 'tuplet-3'){ fg.push(penDraw(pen, it.t, cx, id)); xs.push([it, cx]); }
+        else penDraw(pen, it.t, cx, id);
+        if(trip && eff[ii] != null && eff[ii] !== OMR.units(it.t)){
+          trip.xs.push(cx);
+          if(m){ const rel = stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef); trip.top = Math.min(trip.top, PY(rel) - (rel < 4 ? 36 : 8)); }
+        }
+        const ch = names && names.get(id);
+        if(ch) labels.push([cx, ch.name]);
+        x += w;
+      });
+      tripEnd();
+      // a bar that does not add up to the time signature: light red (the first and last may be shorter)
+      const target = OMR.meterLength(b.meter), n = b.items.filter(it => OMR.units(it.t) != null).length;
+      const skip = b.items.some(it => it.t.startsWith('multirest-')) || (n === 1 && b.items.some(it => it.t.startsWith('rest-whole')));
+      if(target && n && !skip && Math.abs(b.len - target * 16) > 0.01 && !(b.len < target * 16 && (b.bi === 0 || b.last)))
+        bg.push(`<rect class="pbad" x="${x0 + 2}" y="${PY(8) - 8}" width="${Math.max(6, x - x0 - 2)}" height="${PY(0) - PY(8) + 16}" rx="4"/>`);
+      if(b.bar){ x += 4 * k; fg.push(penDraw(pen, 'barline', x, `${b.bar.li}-${b.bar.ti}`)); xs.push([b.bar, x]); x += 4 * k; }
+      else x += 8 * k;
+    });
+    if(pen.tied && pen.last && pen.last.sys === si) pen.ties.push(tieArc(pen.last.x, pen.last.rel, W - 2, pen.last.rel));
+    if(labels.length){ const ly = Math.min(PY(10), PY(hi)) - 6; labels.forEach(([lx, n]) => fg.push(`<text class="pchord" x="${lx}" y="${ly}">${n}</text>`)); hi = Math.max(hi, 10) + 3; }
+    const top = Math.min(PY(10) - 4, PY(hi) - 10), bottom = Math.max(PY(-2) + 4, PY(lo) + 10), h = bottom - top;
+    xs.forEach(([it, cx]) => {
+      const id = `${it.li}-${it.ti}`, line = omr.lines[it.li];
+      if(omr.fresh && omr.fresh.has(id) && id !== sel) bg.unshift(`<rect class="pfresh" x="${cx - 12}" y="${PY(8) - 16}" width="24" height="${PY(0) - PY(8) + 32}" rx="6"/>`);
+      if(id === sel) bg.unshift(`<rect class="psel" x="${cx - 13}" y="${top + 2}" width="26" height="${h - 4}" rx="6"/>`);
+      else if(line && line.probs[it.ti] < UNSURE) bg.push(`<rect class="punsure" x="${cx - 11}" y="${PY(8) - 14}" width="22" height="${PY(0) - PY(8) + 28}" rx="6"/>`);
+      taps.push(`<rect class="ptap" data-li="${it.li}" data-ti="${it.ti}" x="${cx - 12}" y="${top}" width="24" height="${h}"/>`);
+    });
+    let staff = '';
+    for(let r = 0; r <= 8; r += 2) staff += `<line class="staff-line" x1="2" x2="${W - 2}" y1="${PY(r)}" y2="${PY(r)}"/>`;
+    staff += `<line class="staff-line" stroke-width="1.6" x1="2" x2="2" y1="${PY(8)}" y2="${PY(0)}"/>`;
+    if(last) staff += `<line class="staff-line" stroke-width="1.6" x1="${W - 8}" x2="${W - 8}" y1="${PY(8)}" y2="${PY(0)}"/><line class="staff-line" stroke-width="4" x1="${W - 3}" x2="${W - 3}" y1="${PY(8)}" y2="${PY(0)}"/>`;
+    out.push(`<svg class="psys" id="psys${si}" viewBox="0 ${top} ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="Line ${si + 1} of the score">${bg.join('')}${staff}${fg.join('')}${pen.ties.join('')}${taps.join('')}</svg>`);
+    pen.ties = [];
+  });
+  return out.join('');
+}
+
+/* chords (the teacher: the 1st, 3rd and 5th notes of the scale make the chord; owner, 2026-12-06: one
+   chord on every note): each note of the line gets the chord built on it from the notes of the key
+   (in a major scale: I ii iii IV V vi vii°), played softly on the piano with it. A note outside the key
+   gets no chord. */
+const TRIAD_Q = ['', 'm', 'm', '', '', 'm', '°'];
+const TONIC = {'-7':'Cb', '-6':'Gb', '-5':'Db', '-4':'Ab', '-3':'Eb', '-2':'Bb', '-1':'F', 0:'C', 1:'G', 2:'D', 3:'A', 4:'E', 5:'B', 6:'F#', 7:'C#'};
+function degreeSpell(fifths, d){                    // scale degree d of the major key -> {L, alter, pc}
+  const L = LETTERS[(LETTERS.indexOf(TONIC[fifths][0]) + d) % 7], alter = keyAlter(fifths, L);
+  return {L, alter, pc:(LETTER_PC[LETTERS.indexOf(L)] + alter + 12) % 12};
+}
+function noteChords(){                              // 'li-ti' -> {pcs, root, name} for every note in the key
+  const out = new Map();
+  let fifths = 0;
+  scoreBars().forEach(bar => bar.items.forEach(it => {
+    if(it.t.startsWith('keySignature-')){ fifths = KEY_FIFTHS[it.t.slice(13, -1)] ?? 0; return; }
+    const m = NOTE_RE.exec(it.t); if(!m) return;
+    const pc = (writtenMidi(m) % 12 + 12) % 12;
+    const d = [0, 1, 2, 3, 4, 5, 6].find(k => degreeSpell(fifths, k).pc === pc);
+    if(d == null) return;
+    const r = degreeSpell(fifths, d);
+    out.set(`${it.li}-${it.ti}`, {root:pc, pcs:[0, 2, 4].map(k => degreeSpell(fifths, (d + k) % 7).pc),
+      name:NAMES[settings.naming][LETTERS.indexOf(r.L)] + accSym(r.alter) + TRIAD_Q[d]});
+  }));
+  return out;
+}
+function chordVoicing(c){                           // close position between E3 and G4, above the line
+  const root = 52 + ((c.root - 52) % 12 + 12) % 12;
+  return [0, 1, 2].map(k => { let m = root; while((m % 12 + 12) % 12 !== c.pcs[k]) m++; return m; }).map(m => m > 69 ? m - 12 : m);
+}
+let scoreW = 0;
+function scoreWidth(){ const el = $('#prompt .card') || $('#prompt'); return Math.max(300, Math.min(960, Math.round((el ? el.clientWidth : 360) - 34))); }
+function editBarHTML(){
+  if(!omr.sel) return '';
+  const line = omr.lines[omr.sel.li], t = line && line.tokens[omr.sel.ti]; if(!t) return '';
+  const isNote = NOTE_RE.test(t), isRest = REST_RE.test(t);
+  const b = (op, txt, label) => `<button class="btn small" data-act="ped" data-op="${op}"${label ? ` aria-label="${label}"` : ''}>${txt}</button>`;
+  return `<div class="editbar"><p class="hint"><b>${describe(t)}</b>${isNote ? ' · tap the buttons to correct it' : ''}</p><div class="editbtns">`
+    + (isNote ? b('up', '▲', 'One step higher') + b('down', '▼', 'One step lower') + b('-1', accIcon(-1), 'Flat') + b('0', accIcon(0), 'Natural') + b('1', accIcon(1), 'Sharp') : '')
+    + (isNote || isRest ? b('whole', 'Whole') + b('half', 'Half') + b('quarter', 'Quarter') + b('eighth', 'Eighth') + b('sixteenth', '16th') + b('dot', 'Dot') : '')
+    + (isNote ? b('copy', '+ Note after') : '')
+    + (isNote || isRest ? `<button class="btn small" data-act="pfrom">${ICON_PLAY} Play from here</button>` : '')
+    + b('delete', 'Delete') + b('done', 'Done') + '</div></div>';
+}
+function scoreHTML(){
+  scoreW = scoreWidth();
+  return `<div class="pscore" id="pscore">${scoreSVGs(scoreW)}</div><div class="pedit" id="pedit">${editBarHTML()}</div>`;
+}
+function refreshScore(){
+  const el = $('#pscore'); if(!el) return;
+  scoreW = scoreWidth(); el.innerHTML = scoreSVGs(scoreW);
+  const e = $('#pedit'); if(e) e.innerHTML = editBarHTML();
+}
+function scoreLight(){                                 // the note being played, lit (no new layout)
+  document.querySelectorAll('#pscore .pon').forEach(g => g.classList.remove('pon'));
+  if(!omr.play || omr.play.li == null) return;
+  const g = document.querySelector(`#pscore [data-k="${omr.play.li}-${omr.play.ti}"]`); if(!g) return;
+  g.classList.add('pon');
+  const svg = g.closest('svg');
+  if(svg && svg !== omr.play.sys){ omr.play.sys = svg; if(svg.scrollIntoView) svg.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+}
+/* the score as a PDF to keep or print (owner, 2026-12-06): the same score written out on A4 pages, black
+   on white, without the screen's marks (unsure, red bars, selection, play light). Each page is drawn
+   at 240 dpi and put into a small PDF written here (no library needed). */
+const PDF_W = 900;                                     // the score's width in px across an A4 page
+function scorePrintSVGs(){
+  const keep = [omr.play, omr.sel, omr.fresh];
+  omr.play = omr.sel = omr.fresh = null;
+  let html;
+  try{ html = scoreSVGs(PDF_W); } finally { [omr.play, omr.sel, omr.fresh] = keep; }
+  const box = document.createElement('div'); box.innerHTML = html;
+  box.querySelectorAll('.ptap,.punsure,.psel,.pfresh,.pbad').forEach(e => e.remove());
+  const font = getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || 'sans-serif';
+  const css = `.staff-line{stroke:#000;stroke-width:1.2}.staff-ink{fill:#000}.staff-stroke,.staff-on{stroke:#000;fill:none}`
+    + `.pmeter{fill:#000;font:800 25px ${font};text-anchor:middle;dominant-baseline:central}`
+    + `.ptrip{fill:#000;font:italic 700 14px ${font};text-anchor:middle}.pchord{fill:#000;font:800 12px ${font};text-anchor:middle}`;
+  return [...box.querySelectorAll('svg')].map(svg => {
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    svg.insertAdjacentHTML('afterbegin', `<style>${css}</style>`);
+    return svg;
+  });
+}
+function svgImage(svg){
+  return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no;
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)); });
+}
+function pdfFromJPEGs(pages, PW, PH){                  // pages: [{bytes, w, h}] -> a PDF Blob, one image a page
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => { offs[n] = len; put(`${n} 0 obj\n`); body(); put('\nendobj\n'); };
+  put('%PDF-1.4\n');
+  obj(1, () => put('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => put(`<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] /Count ${pages.length} >>`));
+  pages.forEach((p, i) => {
+    const n = 3 + 3 * i, c = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+    obj(n, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`));
+    obj(n + 1, () => { put(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`); put(p.bytes); put('\nendstream'); });
+    obj(n + 2, () => put(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`));
+  });
+  const xref = len, total = 3 + 3 * pages.length;
+  put(`xref\n0 ${total}\n0000000000 65535 f \n` + offs.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
+  put(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, {type:'application/pdf'});
+}
+async function scorePDF(){                             // -> Blob
+  const PW = 595.28, PH = 841.89, M = 48, k = 240 / 72, s = (PW - 2 * M) / PDF_W;     // A4 in points
+  const svgs = scorePrintSVGs();
+  svgs.forEach(svg => { svg.setAttribute('width', Math.round(PDF_W * s * k)); svg.setAttribute('height', Math.round(Number(svg.getAttribute('height')) * s * k)); });
+  const ims = await Promise.all(svgs.map(svgImage));
+  const font = getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || 'sans-serif';
+  const canvases = [];
+  let g, y;
+  const newPage = () => {
+    const cv = document.createElement('canvas'); cv.width = Math.round(PW * k); cv.height = Math.round(PH * k); canvases.push(cv);
+    g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.scale(k, k); g.fillStyle = '#000'; y = M;
+  };
+  newPage();
+  g.font = `700 17pt ${font}`; g.textAlign = 'center'; g.fillText(omr.name || 'Score', PW / 2, y + 16); y += 40;
+  ims.forEach(im => {
+    const h = im.height / k;
+    if(y + h > PH - M && y > M) newPage();
+    g.drawImage(im, M, y, PW - 2 * M, h); y += h + 8;
+  });
+  if(canvases.length > 1) canvases.forEach((cv, i) => { const c = cv.getContext('2d'); c.font = `9pt ${font}`; c.textAlign = 'center'; c.fillStyle = '#555';
+    c.fillText(`${i + 1} / ${canvases.length}`, PW / 2, PH - M / 2); });
+  const pages = await Promise.all(canvases.map(cv => new Promise(ok => cv.toBlob(b => b.arrayBuffer().then(a => ok({bytes:new Uint8Array(a), w:cv.width, h:cv.height})), 'image/jpeg', 0.92))));
+  return pdfFromJPEGs(pages, PW, PH);
+}
+async function downloadScorePDF(){
+  const msg = [omr.msg, omr.kind];
+  omrStatus('Writing the PDF…');
+  try{
+    const blob = await scorePDF(), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = (omr.name || 'score').replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    omrStatus(...msg);
+  }catch(e){ console.error(e); omrStatus('The PDF could not be made on this device.', 'bad'); }
 }
 function photoPromptHTML(){
-  const playingAll = omr.play && omr.play.all;
-  const controls = omr.lines.length ? `<div class="pcontrols">
+  const playingAll = omr.play && omr.play.all, view = omr.view || 'score';
+  const controls = omr.lines.length && !omr.busy ? `<div class="pcontrols">
       <div class="tempo-row"><button class="tbtn" data-act="slower" aria-label="Slower">−</button><output id="bpmOut">${settings.bpm}</output><span class="bpm">BPM</span><button class="tbtn" data-act="faster" aria-label="Faster">+</button></div>
       <button class="btn toggle" data-act="metro" aria-pressed="${settings.metro}">${settings.metro ? ICON_SOUND : ICON_MUTE} Metronome: ${settings.metro ? 'On' : 'Off'}</button>
-      ${playingAll ? `<button class="btn primary" data-act="pstop">${ICON_STOP} Stop</button>` : `<button class="btn primary" data-act="pall"${omr.busy ? ' disabled' : ''}>${ICON_PLAY} Play all</button>`}
-    </div>` : '';
+      ${OMR_CFG.chords ? `<button class="btn toggle" data-act="pchords" aria-pressed="${!!settings.photoChords}">Chords: ${settings.photoChords ? 'On' : 'Off'}</button>` : ''}
+      ${playingAll ? `<button class="btn primary" data-act="pstop">${ICON_STOP} Stop</button>` : `<button class="btn primary" data-act="pall">${ICON_PLAY} Play</button>`}
+    </div>
+    <div class="pview" role="group" aria-label="Show"><button class="btn small" data-act="pview" data-view="score" aria-pressed="${view === 'score'}">Score</button><button class="btn small" data-act="pview" data-view="photo" aria-pressed="${view === 'photo'}">${ICON_IMAGE} Mark a mistake on the photo</button>${omr.undo ? '<button class="btn small" data-act="pundo">Undo the new reading</button>' : ''}<button class="btn small" data-act="ppdf">Download PDF</button></div>` : '';
   const busy = omr.busy ? ' busy' : '', off = omr.busy ? ' disabled' : '';
   const pick = omr.cam ? `<div class="photo-pick">
       <video id="pcamVideo" class="pcam" autoplay muted playsinline aria-label="What the camera sees"></video>
@@ -2096,17 +2434,147 @@ function photoPromptHTML(){
       <p class="hint">Take the photo from straight above the page, in good light. One melody per staff; bass clef reads best.</p>
     </div>`;
   return `<div class="prompt-head"><p class="instr">Take a photo of printed music, then listen to it.</p></div>
+    <p class="pbeta"><b>Under development.</b> The reader can make mistakes: check the notes (orange ones first) before you practise with it.</p>
     ${pick}
     <p class="feedback ${omr.kind}" id="omrStatus" aria-live="polite">${omr.msg}</p>
     ${controls}
-    ${omr.lines.map(photoLineHTML).join('')}`;
+    ${omr.lines.length && !omr.busy ? ((omr.view || 'score') === 'score' || !omr.photo ? scoreHTML() : markHTML()) : ''}`;
 }
 function omrStatus(text, kind = ''){ omr.msg = text; omr.kind = kind; const el = $('#omrStatus'); if(el){ el.textContent = text; el.className = 'feedback ' + kind; } }
-function refreshLine(li){
-  const el = $('#pline' + li), line = omr.lines[li]; if(!el || !line) return;
-  const sc = $('#pscroll' + li), left = sc ? sc.scrollLeft : 0;
-  el.outerHTML = photoLineHTML(line, li);
-  const sc2 = $('#pscroll' + li); if(sc2) sc2.scrollLeft = left;
+
+/* marking a mistake on the photo: the photo with its staves outlined; a circle drawn around a part
+   (finger on a phone, mouse on a computer) has that part read again. The part is cut out of its staff
+   with the line's clef and key put in front of it (the model needs them to know the pitches), read in a
+   few slightly different ways (height, width, black-and-white), and the reading most of them agree on
+   replaces what was there. */
+const segXs = (segs, h) => segs.map(s => (s[2] + s[3]) * 8 * h / 128);     // model columns -> crop px
+function staffOutline(line){                          // the staff (one space beyond its lines) on the photo
+  const {w, h} = line.crop, sp = line.spacing, top = (h - 1) / 2 - 3 * sp, bot = (h - 1) / 2 + 3 * sp, pts = [];
+  for(let i = 0; i <= w; i += Math.max(8, w / 24)) pts.push(line.map(Math.min(i, w - 1), top));
+  for(let i = w; i >= 0; i -= Math.max(8, w / 24)) pts.push(line.map(Math.min(i, w - 1), bot));
+  return pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+}
+function markHTML(){
+  const ph = omr.photo;
+  return `<p class="hint">Draw a circle around the part that was read wrong (with your finger, or the mouse): it is read again. Then check it in the score.</p>
+    <div class="pphoto"><img src="${ph.url}" alt="The photo"><svg id="pmark" viewBox="0 0 ${ph.w} ${ph.h}" aria-label="Draw around a mistake">
+      ${omr.lines.map((l, li) => `<polygon class="pstaffbox" points="${staffOutline(l)}"/>`).join('')}<path id="plasso" class="plasso" d=""/></svg></div>`;
+}
+function markAttach(){                                 // after each renderPrompt: drawing on the photo
+  const svg = $('#pmark'); if(!svg) return;
+  let pts = null;
+  const at = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * omr.photo.w / r.width, (e.clientY - r.top) * omr.photo.h / r.height]; };
+  const draw = () => { const p = $('#plasso'); if(p) p.setAttribute('d', 'M' + pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L') + (pts.length > 2 ? ' Z' : '')); };
+  svg.addEventListener('pointerdown', e => { if(omr.busy) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); pts = [at(e)]; draw(); });
+  svg.addEventListener('pointermove', e => { if(!pts) return; e.preventDefault(); pts.push(at(e)); draw(); });
+  const end = e => {
+    if(!pts) return;
+    const poly = pts; pts = null;
+    const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]), sp = omr.lines[0] ? omr.lines[0].spacing : 10;
+    if(Math.max(...xs) - Math.min(...xs) < 1.5 * sp && Math.max(...ys) - Math.min(...ys) < 1.5 * sp){ $('#plasso').setAttribute('d', ''); return; }
+    rereadRegion(poly);
+  };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+}
+function insidePoly(poly, x, y){
+  let inside = false;
+  for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function composite(crop, parts, trim, stretch, bw){
+  // columns [a, b) of the crop, one part after the other, `trim` rows less above and below, the width
+  // times `stretch`; bw: adaptive black-and-white
+  const rows = crop.h - 2 * trim, w0 = parts.reduce((n, [a, b]) => n + b - a, 0), src = new Uint8Array(rows * w0);
+  let o = 0;
+  for(const [a, b] of parts){ for(let x = a; x < b; x++, o++) for(let r = 0; r < rows; r++) src[r * w0 + o] = crop.data[(r + trim) * crop.w + x]; }
+  const W = Math.max(8, Math.round(w0 * stretch)), out = new Uint8Array(rows * W);
+  for(let x = 0; x < W; x++){
+    const sx = Math.min(w0 - 1, (x + 0.5) / stretch - 0.5), x0 = Math.max(0, Math.floor(sx)), x1 = Math.min(w0 - 1, x0 + 1), fx = Math.max(0, sx - x0);
+    for(let r = 0; r < rows; r++) out[r * W + x] = Math.round((1 - fx) * src[r * w0 + x0] + fx * src[r * w0 + x1]);
+  }
+  let g = {w:W, h:rows, data:out};
+  if(bw){ const ink = OMR.adaptiveInk(g); g = {w:W, h:rows, data:ink.map(v => 255 - v)}; }
+  return g;
+}
+async function rereadLine(li, i0, i1){
+  const line = omr.lines[li], toks = line.tokens, xs = line.xs, sp = line.spacing, cw = line.crop.w;
+  let first = 0; while(first < toks.length && isChange(toks[first])) first++;
+  const hx = first ? Math.round(first < toks.length ? Math.max(xs[first - 1] + sp, xs[first] - 1.2 * sp) : Math.min(cw, xs[first - 1] + 2 * sp)) : 0;
+  // the symbols inside the circle (not the clef, key or time signature at the start of the line)
+  const inRange = [];
+  for(let k = first; k < toks.length; k++) if(xs[k] >= i0 && xs[k] <= i1) inRange.push(k);
+  let a, b;
+  if(inRange.length){ a = inRange[0]; b = inRange[inRange.length - 1]; }
+  else { a = first; while(a < toks.length && xs[a] < i0) a++; b = a - 1; }          // nothing there yet: a missed note
+  const prevX = a > first ? xs[a - 1] : hx, nextX = b + 1 < toks.length ? xs[b + 1] : cw;
+  const innerL = Math.max(prevX + 0.6 * sp, Math.min(a <= b ? xs[a] : i0, i0)), innerR = Math.min(nextX - 0.6 * sp, Math.max(a <= b ? xs[b] : i1, i1));
+  const L = Math.round(Math.max(hx, (prevX + innerL) / 2)), R = Math.round(Math.min(cw, (innerR + nextX) / 2));
+  if(R - L < sp) return 0;
+  // read a little more on both sides (an image cut through the staff ends in what looks like a barline),
+  // then keep only what lies between L and R
+  const Lr = Math.round(Math.max(hx, L - 3 * sp)), Rr = Math.round(Math.min(cw, R + 3 * sp));
+  const parts = hx ? [[0, hx], [Lr, Rr]] : [[Lr, Rr]];
+  const t2 = Math.round(sp / 2), t1 = Math.round(sp);
+  const variants = [[0, 1, false], [t2, 1, false], [t1, 1, false], [0, 0.85, false], [0, 1.2, false], [t2, 1, true]];
+  const readings = [];
+  for(const [trim, st, bw] of variants){
+    const g = composite(line.crop, parts, trim, st, bw), segs = await OMR.readStaff(window.ort, omr.session, omr.meta, g);
+    const X = segXs(segs, g.h).map(x => x / st), out = [];
+    segs.forEach((sg, k) => {
+      const x = Lr + X[k] - hx;
+      if(X[k] < hx || isChange(sg[0]) || x < L || x >= R) return;      // the clef and key put in front; the sides
+      out.push({t:sg[0], x, p:Math.exp(sg[1].has(sg[0]) ? sg[1].get(sg[0]) : -Infinity)});
+    });
+    readings.push(out);
+  }
+  if(OMR_CFG.test) (window.omrDebug = window.omrDebug || []).push({li, a, b, hx, L, R, old:toks.slice(a, b + 1), readings:readings.map(r => r.map(q => q.t + ' ' + q.p.toFixed(2)))});
+  // the reading most variants agree on (a tie: the more confident one)
+  const votes = new Map();
+  readings.forEach(r => { const k = r.map(s => s.t).join(' '); votes.set(k, (votes.get(k) || 0) + 1); });
+  const conf = r => r.length ? r.reduce((s, q) => s + Math.log(Math.max(q.p, 1e-9)), 0) / r.length : -99;
+  const best = readings.reduce((p, q) => { const vp = votes.get(p.map(s => s.t).join(' ')), vq = votes.get(q.map(s => s.t).join(' ')); return vq > vp || (vq === vp && conf(q) > conf(p)) ? q : p; });
+  const old = toks.slice(a, b + 1), now = best.map(s => s.t);
+  toks.splice(a, b - a + 1, ...now); xs.splice(a, b - a + 1, ...best.map(s => s.x)); line.probs.splice(a, b - a + 1, ...best.map(s => s.p));
+  now.forEach((_, k) => omr.fresh.add(`${li}-${a + k}`));
+  // how many symbols changed (edit distance)
+  const d = Array.from({length:old.length + 1}, (_, i) => [i]);
+  for(let j = 1; j <= now.length; j++) d[0][j] = j;
+  for(let i = 1; i <= old.length; i++) for(let j = 1; j <= now.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (old[i - 1] === now[j - 1] ? 0 : 1));
+  return d[old.length][now.length];
+}
+async function rereadRegion(poly){
+  if(omr.busy) return;
+  // which staves the circle covers, and where along them (crop columns)
+  const hits = [];
+  omr.lines.forEach((line, li) => {
+    const {w, h} = line.crop, rs = [(h - 1) / 2 - 2 * line.spacing, (h - 1) / 2, (h - 1) / 2 + 2 * line.spacing];
+    let i0 = Infinity, i1 = -Infinity;
+    for(let i = 0; i < w; i += 2) if(rs.some(r => { const [x, y] = line.map(i, r); return insidePoly(poly, x, y); })){ i0 = Math.min(i0, i); i1 = Math.max(i1, i); }
+    if(i1 >= i0) hits.push([li, i0, i1]);
+  });
+  if(!hits.length){ omrStatus('The circle does not cover a staff. Draw it around the notes that were read wrong.', 'bad'); const p = $('#plasso'); if(p) p.setAttribute('d', ''); return; }
+  stopPhoto();
+  omr.undo = omr.lines.map(l => ({tokens:l.tokens.slice(), xs:l.xs.slice(), probs:l.probs.slice()}));
+  omr.busy = true; omr.sel = null; omr.fresh = new Set();
+  omrStatus('Reading this part again…'); await pause();
+  let changed = 0;
+  try{ for(const [li, i0, i1] of hits) changed += await rereadLine(li, i0, i1); }
+  catch(e){ omr.busy = false; omrStatus('It could not be read again. Try again.', 'bad'); return; }
+  omr.busy = false; omr.view = 'score';
+  if(!changed){ omr.undo = null; omr.fresh = null; }
+  omr.kind = changed ? 'good' : '';
+  omr.msg = changed ? `Read again: ${changed} symbol${changed > 1 ? 's' : ''} changed (green). Check them; tap a note to correct it by hand.`
+    : 'Read again: the reader still reads it the same way. Tap the wrong notes in the score to correct them by hand.';
+  renderPrompt(); renderBoard();
+  const g = omr.fresh && document.querySelector('#pscore .pfresh'); if(g && g.scrollIntoView) g.scrollIntoView({block:'center', behavior:'smooth'});
+}
+function undoReread(){
+  if(!omr.undo) return;
+  omr.undo.forEach((u, li) => Object.assign(omr.lines[li], u));
+  omr.undo = null; omr.fresh = null; omr.sel = null; omrStatus('The new reading was undone.'); renderPrompt(); renderBoard();
 }
 
 /* reading */
@@ -2146,22 +2614,19 @@ function findAtBestScale(im){
   // First at 2016 px (about the test photos); when the staff spacing comes out far from ~12.5 px (the
   // page small in the photo, or a close-up), again at the scale that gives ~12.5 px, up to the
   // photo's own resolution: the model reads staves 12.8 px apart, and resizing them a lot loses detail.
+  // -> {staves, f}: f = the scale of the photo the staves were found in
   const big = Math.max(im.naturalWidth, im.naturalHeight), limit = Math.min(1, 4096 / big);
   let f = Math.min(1, 2016 / big), staves = OMR.findStaves(grayAt(im, f));
   const sp = staves.length ? staves.map(s => s.spacing).sort((a, b) => a - b)[staves.length >> 1] : 0;
   const f2 = sp ? Math.min(limit, f * 12.5 / sp) : limit;           // no staff found: try the full photo
-  if((sp && sp >= 9 && sp <= 16) || Math.abs(f2 - f) < 0.15 * f) return staves;
+  if((sp && sp >= 9 && sp <= 16) || Math.abs(f2 - f) < 0.15 * f) return {staves, f};
   const again = OMR.findStaves(grayAt(im, f2));
-  return again.length >= staves.length ? again : staves;
+  return again.length >= staves.length ? {staves:again, f:f2} : {staves, f};
 }
-function cropURL(crop, w){
-  const c = document.createElement('canvas'); c.width = crop.w; c.height = crop.h;
-  const g = c.getContext('2d'), d = g.createImageData(crop.w, crop.h);
-  for(let i = 0; i < crop.data.length; i++){ const v = crop.data[i]; d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = v; d.data[4 * i + 3] = 255; }
-  g.putImageData(d, 0, 0);
-  const out = document.createElement('canvas'); out.width = w; out.height = PH;            // the size it is shown at
-  const o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(c, 0, 0, w, PH);
-  return out.toDataURL('image/jpeg', 0.85);
+function photoURL(im, f){                              // the photo as shown for marking, at the staves' scale
+  const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * f); c.height = Math.round(im.naturalHeight * f);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+  return {url:c.toDataURL('image/jpeg', 0.82), w:c.width, h:c.height};
 }
 /* the camera, live in the page (computers; phones use their camera app) */
 async function camStart(){
@@ -2202,9 +2667,35 @@ function camShot(){
   camStop();
   c.toBlob(b => { if(b) omrRead(b); else { omrStatus('The photo could not be taken. Try again.', 'bad'); renderPrompt(); } }, 'image/jpeg', 0.95);
 }
+
+function pageClef(lines){
+  // the clef the page's lines are read with when the reader is sure; a line whose clef it is not sure of
+  // and that differs (a smudge, a ring hole, a letter before the clef) gets the page's clef, and its
+  // notes are moved to the same places on the staff under that clef (the reader gives pitches)
+  const sure = new Map();
+  lines.forEach(l => { const k = l.tokens.findIndex(t => t.startsWith('clef-')); if(k >= 0 && l.probs[k] >= UNSURE) sure.set(l.tokens[k], (sure.get(l.tokens[k]) || 0) + 1); });
+  if(!sure.size) return;
+  const page = [...sure.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  lines.forEach(l => {
+    const k = l.tokens.findIndex(t => t.startsWith('clef-'));
+    if(k < 0 || l.probs[k] >= UNSURE || l.tokens[k] === page) return;
+    const shift = clefBottom(page.slice(5)) - clefBottom(l.tokens[k].slice(5));
+    let fifths = 0;
+    for(let i = k + 1; i < l.tokens.length && !l.tokens[i].startsWith('clef-'); i++){
+      const t = l.tokens[i];
+      if(t.startsWith('keySignature-')){ fifths = KEY_FIFTHS[t.slice(13, -1)] ?? 0; continue; }
+      const grace = t.startsWith('gracenote-'), m = NOTE_RE.exec(grace ? 'note-' + t.slice(10) : t); if(!m) continue;
+      const st = stepsOf(m[1], Number(m[3])) + shift, L = LETTERS[((st % 7) + 7) % 7], oct = Math.floor(st / 7);
+      const a = ALTERS[m[2]] === keyAlter(fifths, m[1]) ? keyAlter(fifths, L) : ALTERS[m[2]];   // from the key, or written
+      l.tokens[i] = (grace ? 'gracenote-' : 'note-') + L + ALTER_TXT[a] + oct + '_' + m[4] + m[5] + (m[6] || '');
+    }
+    l.tokens[k] = page;
+  });
+}
 async function omrRead(file){                          // file: a photo file, or the Blob of a photo taken here
   if(omr.busy) return;
-  camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; explore.cur = null;
+  camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; omr.fresh = null; omr.undo = null; omr.photo = null; explore.cur = null;
+  omr.name = file && file.name ? file.name.replace(/\.[^.]+$/, '') : '';
   omr.msg = 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
   if(photoSound() === 'piano') loadPiano(OMR_CFG.piano).catch(() => {});     // ready by the time it is read
   try{
@@ -2212,18 +2703,38 @@ async function omrRead(file){                          // file: a photo file, or
     try{ im = await photoImage(file); }catch(e){ throw new Error('photo'); }
     await omrLoad();
     omrStatus('Looking for the staves…'); await pause();
-    const staves = findAtBestScale(im);
+    const {staves, f} = findAtBestScale(im);
     if(!staves.length){ omrStatus('No staff found. Take the photo again from straight above, with the page filling the picture and good light.', 'bad'); return; }
+    // the whole page: every staff is read, then the page is shown as one score. The time signature
+    // is printed only on the first line, so the one in force is carried on to the next lines (fitBars
+    // uses it there too)
+    let meter = null;
+    const lines = [];
     for(let i = 0; i < staves.length; i++){
-      omrStatus(`Reading line ${i + 1} of ${staves.length}…`); await pause();
-      const st = staves[i], segs = await OMR.readStaff(window.ort, omr.session, omr.meta, st.crop);
-      const w = Math.round(Math.floor(128 * st.crop.w / st.crop.h) * PH / 128);
-      const tokens = OMR.fitBars(segs);                       // same order as segs; a length may differ
-      omr.lines.push({img:cropURL(st.crop, w), w, tokens, xs:segs.map(s => (s[2] + s[3]) * 8 * PH / 128),
+      omrStatus(`Reading the music… ${Math.round(100 * i / staves.length)}%`); await pause();
+      let st = staves[i], segs = await OMR.readStaff(window.ort, omr.session, omr.meta, st.crop);
+      // the clef unsure (or none): read it again with more room on the left; kept when that gives a sure clef
+      const clefP = sg => { const c = sg.find(x => x[0].startsWith('clef-')); return c ? Math.exp(c[1].get(c[0]) ?? -Infinity) : 0; };
+      if(st.wide && clefP(segs) < UNSURE){
+        const wd = st.wide(), s2 = await OMR.readStaff(window.ort, omr.session, omr.meta, wd.crop);
+        if(clefP(s2) >= UNSURE){ segs = s2; st = {...st, crop:wd.crop, map:wd.map}; }
+      }
+      const own = segs.find(([t, alt]) => t.startsWith('timeSignature-') && Math.exp(alt.has(t) ? alt.get(t) : 0) >= 0.9);
+      const meterIn = meter;
+      const tokens = OMR.fitBars(segs, own ? {} : {meter});        // same order as segs; a length may differ
+      tokens.forEach(t => { if(t.startsWith('timeSignature-')) meter = t.slice(14); });
+      lines.push({crop:st.crop, map:st.map, spacing:st.spacing, tokens, meterIn, xs:segXs(segs, st.crop.h),
         probs:tokens.map((t, k) => Math.exp(segs[k][1].has(t) ? segs[k][1].get(t) : -Infinity))});
-      renderPrompt();
     }
-    omr.msg = `${staves.length} line${staves.length > 1 ? 's' : ''} read. Under each line of the photo is what was read: tap a note to correct it. Orange: the reader is not sure, check these first. Red bars do not add up to the time signature.`;
+    pageClef(lines);
+    // empty staves (blank ones at the foot of a page) are not lines of music
+    for(let i = lines.length - 1; i >= 0; i--) if(!lines[i].tokens.some(t => OMR.units(t) != null || t.startsWith('multirest-'))) lines.splice(i, 1);
+    if(!lines.length){ omrStatus('The staves in this photo have no notes. Take a photo of a page with music.', 'bad'); return; }
+    omr.lines = lines; omr.view = 'score'; omr.photo = photoURL(im, f); omr.undo = null;
+    const unsure = lines.reduce((n, l) => n + l.probs.filter(p => p < UNSURE).length, 0);
+    omr.kind = 'good';
+    omr.msg = `The whole page is read (${lines.length} line${lines.length > 1 ? 's' : ''}). Press Play to hear it; tap a note to correct it.`
+      + (unsure ? ` Orange: the reader is not sure (${unsure}), check these first.` : '') + ' A red bar does not add up to the time signature.';
   }catch(e){
     omr.kind = 'bad';
     omr.msg = e.message === 'photo' ? 'This photo could not be opened. Try another one (JPEG or PNG).'
@@ -2235,21 +2746,21 @@ async function omrRead(file){                          // file: a photo file, or
 
 /* correcting */
 function photoSelect(li, ti){
+  omr.fresh = null;
   if(omr.play) stopPhoto();                        // correcting stops the music
   const prev = omr.sel; omr.sel = {li, ti};
-  if(prev && prev.li !== li) refreshLine(prev.li);
-  refreshLine(li);
+  refreshScore();
   const m = NOTE_RE.exec(omr.lines[li].tokens[ti]);
   if(m && ensureAudio()){ stopAll(); photoPreview(writtenMidi(m)); }
 }
 function photoEdit(op){
   if(!omr.sel) return;
   const {li, ti} = omr.sel, line = omr.lines[li], t = line.tokens[ti];
-  if(op === 'done'){ omr.sel = null; refreshLine(li); return; }
+  if(op === 'done'){ omr.sel = null; refreshScore(); return; }
   if(op === 'delete'){
-    const n = NOTE_RE.test(t) && line.tokens[ti + 1] === 'tie' ? 2 : 1;
+    let n = 1; while(NOTE_RE.test(t) && (line.tokens[ti + n] === 'tie' || line.tokens[ti + n] === 'ghost')) n++;
     line.tokens.splice(ti, n); line.xs.splice(ti, n); line.probs.splice(ti, n);
-    omr.sel = null; refreshLine(li); renderBoard(); return;
+    omr.sel = null; refreshScore(); renderBoard(); return;
   }
   let m = NOTE_RE.exec(t), out = t;
   if(m){
@@ -2277,15 +2788,17 @@ function photoEdit(op){
 }
 
 /* playing */
-function photoEvents(lis){
+function photoEvents(lis, from = null){
   const evs = [], barStarts = new Set();
   let t = 0;
   lis.forEach(li => {
     barStarts.add(Math.round(t * 16));
+    const eff = effUnits(omr.lines[li].tokens);
     omr.lines[li].tokens.forEach((tok, ti) => {
       if(tok === 'barline'){ barStarts.add(Math.round(t * 16)); return; }
       if(tok === 'tie'){ const last = evs[evs.length - 1]; if(last && last.midi != null) last.tie = true; return; }
-      const u = OMR.units(tok); if(u == null) return;
+      if(tok === 'ghost'){ const last = evs[evs.length - 1]; if(last && last.midi != null) last.ghost = true; return; }
+      const u = eff[ti]; if(u == null) return;
       const m = NOTE_RE.exec(tok), len = u / 16;
       evs.push({li, ti, t, len, sound:len, midi:m ? writtenMidi(m) : null, label:m ? photoLabel(m) : ''});
       t += len;
@@ -2295,7 +2808,21 @@ function photoEvents(lis){
     const a = evs[i - 1], b = evs[i];
     if(a.tie && b.midi === a.midi){ b.cont = true; a.sound += b.sound; }
   }
+  if(from){                                            // "Play from here": from that note on
+    const k = evs.findIndex(e => e.li === from.li && e.ti === from.ti);
+    if(k > 0){
+      const t0 = evs[k].t, shift = Math.ceil(t0 - 1e-6) - t0;    // keep the metronome on the beat
+      const rest = evs.slice(k).map(e => ({...e, t:e.t - t0 + shift, cont:e === evs[k] ? false : e.cont}));
+      const bs = new Set([...barStarts].map(b => b - Math.round((t0 - shift) * 16)).filter(b => b >= 0));
+      return {evs:rest, total:t - t0 + shift, barStarts:bs};
+    }
+  }
   return {evs, total:t, barStarts};
+}
+function ghostAt(midi, when, piano){                   // a ghost note: the pitch only hinted, short and soft
+  if(piano){ pianoAt(midi, when, 0.3, 0.09); return; }
+  const {key, rate} = sampleFor(playable(midi - 12));
+  startNote(getSample(key), rate, when, 0.35, 0.005, 0.07, 0.02, 0.06);
 }
 function photoAt(when, fn){ seqTimers.push(setTimeout(fn, Math.max(0, (when - ctx.currentTime) * 1000))); }
 async function pianoLoaded(){                          // the piano recordings, loaded and decoded
@@ -2313,15 +2840,15 @@ function photoHear(){                                  // after choosing a sound
   photoPreview(t ? writtenMidi(NOTE_RE.exec(t)) : 48);         // the first note of the photo, or C3
 }
 let playSeq = 0;                                       // a newer Play or a Stop cancels one still loading
-async function playPhoto(lis, all = false){
+async function playPhoto(lis, all = false, from = null){
   stopPhoto(); if(!ensureAudio()) return;
-  const my = ++playSeq, piano = photoSound() === 'piano';
-  if(piano){
+  const my = ++playSeq, piano = photoSound() === 'piano', withChords = !!(OMR_CFG.chords && settings.photoChords);
+  if(piano || withChords){
     try{ await pianoLoaded(); }
-    catch(e){ if(my === playSeq) omrStatus('The piano could not be loaded. Check the internet connection, or choose Pizz or Arco.', 'bad'); return; }
+    catch(e){ if(my === playSeq) omrStatus('The piano could not be loaded. Check the internet connection' + (piano ? ', or choose Pizz or Arco.' : ', or turn the chords off.'), 'bad'); return; }
     if(my !== playSeq || settings.mode !== 'photo') return;
   }
-  const {evs, total, barStarts} = photoEvents(lis);
+  const {evs, total, barStarts} = photoEvents(lis, from);
   if(!evs.length) return;
   const beat = 60 / settings.bpm, t0 = ctx.currentTime + 0.3, start = t0 + 4 * beat;
   const p = omr.play = {lis, all, li:null, ti:null};
@@ -2330,21 +2857,25 @@ async function playPhoto(lis, all = false){
     clickAt(t0 + i * beat, true);
     photoAt(t0 + i * beat, () => { if(omr.play === p) omrStatus(`${'●'.repeat(i + 1)}${'○'.repeat(3 - i)}  ${i < 3 ? 'Get ready…' : 'Start!'}`); });
   }
+  if(withChords){                                      // every note's chord, softly, as long as the note
+    const chords = noteChords();
+    evs.forEach(e => {
+      const c = e.midi != null && !e.cont && !e.ghost && chords.get(`${e.li}-${e.ti}`); if(!c) return;
+      chordVoicing(c).forEach(m => pianoAt(m, start + e.t * beat, 0.3, e.sound * beat * 0.97));
+    });
+  }
   if(settings.metro) for(let b = 0; b < Math.ceil(total - 1e-6); b++) clickAt(start + b * beat, barStarts.has(b * 16));
   evs.forEach(e => {
     const when = start + e.t * beat;
     if(e.midi != null && !e.cont){
-      if(piano) pianoAt(e.midi, when, 1, e.sound * beat * 0.98);          // as written
+      if(e.ghost) ghostAt(e.midi, when, piano);                           // x head: short and soft
+      else if(piano) pianoAt(e.midi, when, 1, e.sound * beat * 0.98);     // as written
       else playAt(playable(e.midi - 12), when, 1, null, e.sound * beat * 0.96);
     }
     photoAt(when, () => {
       if(omr.play !== p) return;
       const prev = p.li; p.li = e.li; p.ti = e.ti;
-      if(prev != null && prev !== e.li){ const s = $('#psvg' + prev); if(s) s.innerHTML = lineSVG(omr.lines[prev], prev); }
-      const svg = $('#psvg' + e.li); if(svg) svg.innerHTML = lineSVG(omr.lines[e.li], e.li);
-      const sc = $('#pscroll' + e.li), x = omr.lines[e.li].xs[e.ti];
-      if(sc && (x < sc.scrollLeft + 40 || x > sc.scrollLeft + sc.clientWidth - 40)) sc.scrollLeft = x - sc.clientWidth / 3;
-      if(prev !== e.li){ const el = $('#pline' + e.li); if(el && el.scrollIntoView) el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+      scoreLight();
       if(e.midi != null && !e.cont){
         const sp = spotFor(playable(e.midi - 12));
         if(sp){ explore.cur = {s:sp.s, n:sp.n, label:e.label}; flash = {s:sp.s, n:sp.n, id:Date.now()}; renderBoard(); }
@@ -2394,6 +2925,11 @@ $('#prompt').addEventListener('click', e => {
   const act = b.dataset.act;
   if(act === 'pall'){ playPhoto(omr.lines.map((_, i) => i), true); return; }
   if(act === 'pline'){ playPhoto([Number(b.dataset.li)]); return; }
+  if(act === 'pfrom'){ const f = omr.sel; if(f) playPhoto(omr.lines.map((_, i) => i), true, f); return; }
+  if(act === 'pchords'){ stopPhoto(); settings.photoChords = !settings.photoChords; saveSettings(); renderPrompt(); return; }
+  if(act === 'pundo'){ undoReread(); return; }
+  if(act === 'ppdf'){ downloadScorePDF(); return; }
+  if(act === 'pview'){ stopPhoto(); omr.view = b.dataset.view; omr.sel = null; renderPrompt(); return; }
   if(act === 'pstop'){ stopPhoto(); return; }
   if(act === 'pcam'){ camStart(); return; }
   if(act === 'pshot'){ camShot(); return; }
@@ -2458,6 +2994,8 @@ document.querySelector('.tech').addEventListener('click', e => {
   }
 });
 renderTech();
+let scoreResize = 0;
+window.addEventListener('resize', () => { clearTimeout(scoreResize); scoreResize = setTimeout(() => { if(settings.mode === 'photo' && $('#pscore') && scoreWidth() !== scoreW) refreshScore(); }, 200); });
 document.addEventListener('visibilitychange', () => { if(document.hidden && omr.cam){ camStop(); if(settings.mode === 'photo') renderPrompt(); } });
 const sBtn = $('#settingsBtn'), panel = $('#settingsPanel');
 sBtn.addEventListener('click', () => openSheet(panel));
