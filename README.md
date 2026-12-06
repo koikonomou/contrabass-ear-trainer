@@ -45,7 +45,7 @@ when you don't need them (each screen remembers its own choice).
 
 | | |
 |---|---|
-| **Scales** | All 15 major scales (C, F, B♭, E♭, A♭, D♭, G♭, C♭, G, D, A, E, B, F♯, C♯) and 11 minor scales (A, E, F♯, C♯, G♯, D♯, G, C, B♭, E♭, A♭; more coming), one octave each |
+| **Scales** | All 15 major scales (C, F, B♭, E♭, A♭, D♭, G♭, C♭, G, D, A, E, B, F♯, C♯) and all 15 minor scales (A, E, B, F♯, C♯, G♯, D♯, A♯, D, G, C, F, B♭, E♭, A♭), one octave each |
 | **Note names** | A B C  · Ντο Ρε Μι |
 | **Fingerings** | As taught in class: strings and fingers for every note, from the teacher's "Major Scales" and "Minor Scales for Upright Bass in All Keys" (alternatives such as 2/1 shown as written) |
 

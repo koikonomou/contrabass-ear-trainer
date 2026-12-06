@@ -966,26 +966,24 @@ const STARTERS = [
   {id:"Cs", tonic:"C#", mode:'major', pos:[[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4],[3,5,2],[3,6,4]]},
   // Natural minor scales from the teacher's "Minor Scales for Upright Bass in All Keys"
   // (tools/minor_scales_from_score.py: strings and fingers from the score, notes checked against its MIDI).
-  // Left out until the owner checks them with the teacher (2026-12-05): B minor (C# finger 3),
-  // A# minor (score ends on B#), D minor (string "F" under the 4th note), F minor (Bb finger 0).
+  // All 15 shown (owner, 2026-12-06). Score typos fixed: A# minor ends on A# (score: B#), D minor's
+  // second string is G (score: "F"), F minor's Bb on the A string is finger 1 (score: 0); B minor's
+  // C# keeps finger 3 as printed.
   {id:"Am",tonic:"A",mode:'minor',pos:[[1,0,0],[1,2,2],[1,3,4],[2,0,0],[2,2,2],[2,3,4],[3,0,0],[3,2,2]]},
   {id:"Em",tonic:"E",mode:'minor',pos:[[0,0,0],[0,2,2],[0,3,4],[1,0,0],[1,2,2],[1,3,4],[2,0,0],[2,2,2]]},
+  {id:"Bm",tonic:"B",mode:'minor',pos:[[1,2,1],[1,4,3],[2,0,0],[2,2,1],[2,4,4],[3,0,0],[3,2,1],[3,4,4]]},
   {id:"Fsm",tonic:"F#",mode:'minor',pos:[[0,2,1],[0,4,4],[1,0,0],[1,2,1],[1,4,4],[2,0,0],[2,2,1],[2,4,4]]},
   {id:"Csm",tonic:"C#",mode:'minor',pos:[[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1],[3,2,2],[3,4,1],[3,6,4]]},
   {id:"Gsm",tonic:"G#",mode:'minor',pos:[[0,4,4],[1,1,1],[1,2,1],[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1]]},
   {id:"Dsm",tonic:"D#",mode:'minor',pos:[[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,2],[3,4,4],[3,6,1],[3,8,4]]},
+  {id:"Asm",tonic:"A#",mode:'minor',pos:[[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4]]},
+  {id:"Dm",tonic:"D",mode:'minor',pos:[[2,0,0],[2,2,2],[2,3,4],[3,0,0],[3,2,2],[3,3,4],[3,5,1],[3,7,4]]},
   {id:"Gm",tonic:"G",mode:'minor',pos:[[0,3,4],[1,0,0],[1,1,1],[1,3,4],[2,0,0],[2,1,1],[2,3,4],[3,0,0]]},
   {id:"Cm",tonic:"C",mode:'minor',pos:[[1,3,4],[2,0,0],[2,1,1],[2,3,4],[3,0,0],[3,1,1],[3,3,1],[3,5,4]]},
+  {id:"Fm",tonic:"F",mode:'minor',pos:[[0,1,1],[0,3,2],[0,4,4],[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,4]]},
   {id:"Bbm",tonic:"Bb",mode:'minor',pos:[[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4]]},
   {id:"Ebm",tonic:"Eb",mode:'minor',pos:[[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,1],[3,4,4],[3,6,"2/1"],[3,8,"4/2"]]},
   {id:"Abm",tonic:"Ab",mode:'minor',pos:[[0,4,4],[1,1,1],[1,2,1],[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1]]}
-];
-// Not shown yet (see above). To add one back: move its line into STARTERS.
-const UNSURE_MINORS = [
-  {id:"Bm",tonic:"B",mode:'minor',pos:[[1,2,1],[1,4,3],[2,0,0],[2,2,1],[2,4,4],[3,0,0],[3,2,1],[3,4,4]]},
-  {id:"Asm",tonic:"A#",mode:'minor',pos:[[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,2],[2,4,4],[3,1,1],[3,3,4]]},
-  {id:"Dm",tonic:"D",mode:'minor',pos:[[2,0,0],[2,2,2],[2,3,4],[3,0,0],[3,2,2],[3,3,4],[3,5,1],[3,7,4]]},
-  {id:"Fm",tonic:"F",mode:'minor',pos:[[0,1,1],[0,3,2],[0,4,4],[1,1,1],[1,3,2],[1,4,4],[2,1,1],[2,3,4]]}
 ];
 const library = STARTERS;
 
@@ -1802,7 +1800,7 @@ function renderViewBar(){
 let sheetKind = 'major';
 // Where each list splits into its two rows (the teacher's score order): majors C + flat keys, then
 // sharp keys; minors A + sharp keys, then flat keys
-const KEY_ROWS = {major:{split:'G', rows:['Flat keys', 'Sharp keys']}, minor:{split:'Gm', rows:['Sharp keys', 'Flat keys']}};
+const KEY_ROWS = {major:{split:'G', rows:['Flat keys', 'Sharp keys']}, minor:{split:'Dm', rows:['Sharp keys', 'Flat keys']}};
 function renderKeySheet(){
   const chords = settings.mode === 'chords';
   $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : 'Choose a scale';
