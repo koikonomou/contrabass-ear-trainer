@@ -168,6 +168,17 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.62)}
 .orb-row{display:flex;align-items:center;justify-content:center;gap:22px;width:100%}
 .tbtn{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);font-size:24px;font-weight:700;line-height:1;flex:none}
 .tempo-val{display:flex;align-items:baseline;gap:6px;justify-content:center}
+/* Scales: Play and the tempo on one row */
+.controls.compact{gap:10px;padding:12px 14px}
+.transport{display:flex;align-items:center;gap:12px;width:100%}
+.transport .orb{width:58px;height:58px}
+.transport .orb svg{width:24px;height:24px}
+.transport .tempo{flex:1;display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:4px}
+.transport .tbtn{width:44px;height:44px;font-size:22px;background:var(--surface)}
+.transport .tempo-val output{font-size:28px}
+.controls.compact input[type=range]{height:22px}
+.controls.compact .pill{min-height:38px;padding:6px 14px;font-size:14px}
+.controls.compact .pill svg{width:16px;height:16px}
 .tempo-val output{font-family:var(--font-display);font-weight:800;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
 .tempo-val span{font:500 12px var(--font-mono);color:var(--muted);letter-spacing:.08em}
 input[type=range]{width:100%;accent-color:var(--accent);height:32px}
@@ -1826,11 +1837,14 @@ function renderPrompt(){
     staff = shows('staff') ? scaleStaffSVG(f, cur) : ''; wide = true;
     nameLine = cur != null ? nameMidi(cur) : '';
     where = cur != null ? whereText(explore.cur, fingering()) : 'Choose the tempo and press Play.';
-    controls = `<div class="tempo-val"><output id="bpmOut">${settings.bpm}</output><span>BPM</span></div>
-      <div class="orb-row">
-        <button class="tbtn" data-act="slower" aria-label="Slower">−</button>
-        ${along ? orb('stop', ICON_STOP, 'Stop') : orb('along', ICON_PLAY, 'Play')}
-        <button class="tbtn" data-act="faster" aria-label="Faster">+</button>
+    // One compact row (owner, 2026-12-08: "the metronome doesn't need to be so big")
+    controls = `<div class="transport">
+        ${along ? orb('stop', ICON_STOP, '', ' aria-label="Stop"') : orb('along', ICON_PLAY, '', ' aria-label="Play"')}
+        <div class="tempo">
+          <button class="tbtn" data-act="slower" aria-label="Slower">−</button>
+          <div class="tempo-val"><output id="bpmOut">${settings.bpm}</output><span>BPM</span></div>
+          <button class="tbtn" data-act="faster" aria-label="Faster">+</button>
+        </div>
       </div>
       <input type="range" id="bpm" min="40" max="160" step="2" value="${settings.bpm}" aria-label="Tempo in beats per minute">
       <div class="pills">
@@ -1840,7 +1854,7 @@ function renderPrompt(){
       ${PADS.mode !== 'off' && OMR_CFG.chords ? `<div class="pills" role="group" aria-label="Chords under the scale">${[[null, 'No chords'], ['key', 'Key chord'], ['changes', 'Chord changes']].map(([v, t]) => `<button class="pill" data-act="spad" data-v="${v || ''}" aria-pressed="${scalePadMode() === v}">${t}</button>`).join('')}</div>` : ''}
       ${scaleChords() ? `<p class="hint" id="scaleChords">${(scalePadMode() === 'key' ? scaleChords().slice(0, 1) : scaleChords()).map(c => `<b>${c.name}</b>`).join(' · ')}</p>` : ''}
       ${scalePadMode() && padMsg ? `<p class="hint">${padMsg}</p>` : ''}
-      <p class="hint">${settings.metro ? '4 clicks count you in, then the metronome keeps the beat under the scale.' : '4 clicks count you in, then you hear only the bass.'}${scalePadMode() === 'key' ? ' The piano plays the chord of the key under it.' : scalePadMode() === 'changes' ? ' The piano plays one chord a bar under it.' : ''}${scalePadMode() ? ' Pads by Paul Del Nero.' : ''}</p>`;
+      ${!scalePadMode() ? '' : `<p class="hint">${settings.metro ? '4 clicks count you in, then the metronome keeps the beat under the scale.' : '4 clicks count you in, then you hear only the bass.'}${scalePadMode() === 'key' ? ' The piano plays the chord of the key under it.' : scalePadMode() === 'changes' ? ' The piano plays one chord a bar under it.' : ''}${scalePadMode() ? ' Pads by Paul Del Nero.' : ''}</p>`}`;
   } else if(mode === 'chords'){
     const ci = chordInfo(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = shows('staff') ? scaleStaffSVG(ci.sc, cur, ci.arp) : ''; wide = true;
@@ -1886,7 +1900,7 @@ function renderPrompt(){
   }
   const quiz = !wide ? ' quiz' : '';
   el.innerHTML = `<div class="card staff-card${wide ? ' wide' : ''}${quiz}"${wide ? ' id="exStaff"' : ''}>${top ? `<div class="card-top">${top}</div>` : ''}${staff}<div class="note-name">${nameLine}</div><div class="where">${where}</div></div>
-    ${controls || feedback ? `<div class="card controls${quiz}">${feedback}${controls}</div>` : ''}`;
+    ${controls || feedback ? `<div class="card controls${quiz}${mode === 'explore' ? ' compact' : ''}">${feedback}${controls}</div>` : ''}`;
 }
 function renderAnswers(){
   const el = $('#answers');
