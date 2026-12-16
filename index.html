@@ -1086,7 +1086,7 @@ const library = STARTERS;
 const PADS = {"mode": "files", "names": ["A7", "A7b913", "A7b9b13", "AMaj7", "Ab7", "Ab7b913", "Ab7b9b13", "AbMaj7", "Abmin7", "Abmin7b5", "Amin7", "Amin7b5", "B7", "B7b913", "B7b9b13", "BMaj7", "Bb7", "Bb7b913", "Bb7b9b13", "BbMaj7", "Bbmin7", "Bbmin7b5", "Bmin7", "Bmin7b5", "C7", "C7b913", "C7b9b13", "CMaj7", "Cmin7", "Cmin7b5", "D7", "D7b913", "D7b9b13", "DMaj7", "Db7", "Db7b913", "Db7b9b13", "DbMaj7", "Dbmin7", "Dbmin7b5", "Dmin7", "Dmin7b5", "E7", "E7b913", "E7b9b13", "EMaj7", "Eb7", "Eb7b913", "Eb7b9b13", "EbMaj7", "Ebmin7", "Ebmin7b5", "Emin7", "Emin7b5", "F7", "F7b913", "F7b9b13", "FMaj7", "Fmin7", "Fmin7b5", "Fsharp7", "Fsharp7b913", "Fsharp7b9b13", "FsharpMaj7", "Fsharpmin7", "Fsharpmin7b5", "G7", "G7b913", "G7b9b13", "GMaj7", "Gmin7", "Gmin7b5"]}; /*PADS-CONFIG*/
 // Photo tab (reading sheet music, src/omr.js + src/omr_ui.js): 'off' = no tab, 'files' = the model
 // files next to the page (OMR_CFG.model, OMR_CFG.meta). Set by the build.
-const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "sounds": {"piano": "piano.json"}, "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js"}; /*OMR-CONFIG*/
+const OMR_CFG = {"mode": "files", "model": "omr/model.int8.onnx", "meta": "omr/model.json", "mb": 22, "sounds": {"piano": "piano.json"}, "ort": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.min.js", "pdfjs": "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/"}; /*OMR-CONFIG*/
 const padData = PADS.mode === 'embedded' ? JSON.parse(document.getElementById('pads-data').textContent) : null;
 const PAD_ROOT = ['C','Db','D','Eb','E','F','Fsharp','G','Ab','A','Bb','B'];   // file names by pitch class
 // The 12 chord roots in the order of Paul's table (the ids of the major scales built on them)
@@ -2007,7 +2007,7 @@ function goHome(){
 }
 
 /* ---------- Photo tab: read sheet music from a photo (HANDOFF.md section 6, plan step 5) ---------- */
-// Two ways to get the photo: "Take a photo" (the camera) and "Choose from library". src/omr.js finds
+// Two ways to get the photo: "Take a photo" (the camera) and "Photo or PDF" (a photo, or a PDF read page by page). src/omr.js finds
 // the staves in the photo and the model (onnxruntime-web) reads them. Each line of the photo is shown
 // with what was read drawn under it at the same scale, every symbol under its place in the photo, so
 // mistakes are easy to see; tap a symbol to fix it. Play: the piano at the written pitch (or the bass,
@@ -2640,10 +2640,10 @@ function photoPromptHTML(){
       <div class="pick-btns">${CAMERA_APP
         ? `<label class="btn primary big${busy}" for="photoCam">${ICON_CAMERA} Take a photo</label><input type="file" id="photoCam" class="vh" accept="image/*" capture="environment"${off}>`
         : `<button class="btn primary big" data-act="pcam"${off}>${ICON_CAMERA} Take a photo</button>`}
-        <label class="btn big${busy}" for="photoFile">${ICON_IMAGE} Choose from library</label><input type="file" id="photoFile" class="vh" accept="image/*"${off}></div>
+        <label class="btn big${busy}" for="photoFile">${ICON_IMAGE} ${PDF_ON ? 'Photo or PDF' : 'Choose from library'}</label><input type="file" id="photoFile" class="vh" accept="image/*${PDF_ON ? ',application/pdf,.pdf' : ''}"${off}></div>
       <p class="hint">Take the photo from straight above the page, in good light.</p>
     </div>`;
-  return `<div class="prompt-head"><p class="instr">Take a photo of printed music, then listen to it.</p></div>
+  return `<div class="prompt-head"><p class="instr">Take a photo of printed music${PDF_ON ? ', or open a PDF,' : ','} then listen to it.</p></div>
     <p class="pbeta"><b>Under development.</b> The reader can make mistakes: check the notes (orange ones first) before you practise with it.</p>
     ${pick}
     <p class="feedback ${omr.kind}" id="omrStatus" aria-live="polite">${omr.msg}</p>
@@ -2810,6 +2810,27 @@ async function omrLoad(){
   omrStatus('Starting the music reader…'); await pause();
   omr.session = await window.ort.InferenceSession.create(bytes, {executionProviders:['wasm']});
 }
+/* PDFs (owner, 2026-12-15): each page is drawn with pdf.js, on the device, and read like a photo */
+const PDF_PAGES = 10;                                  // pages read from one PDF at most
+const PDF_ON = !!OMR_CFG.pdfjs;                       // test page only until the owner says (build.py SITE_PDF)
+const isPDF = f => PDF_ON && !!f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+let pdfjsP = null;
+function loadPdfjs(){
+  if(!pdfjsP) pdfjsP = import(OMR_CFG.pdfjs + 'pdf.min.mjs')
+    .then(m => { m.GlobalWorkerOptions.workerSrc = OMR_CFG.pdfjs + 'pdf.worker.min.mjs'; return m; })
+    .catch(() => { pdfjsP = null; throw new Error('pdflib'); });
+  return pdfjsP;
+}
+async function pdfPage(doc, i){                        // page i (from 1) drawn 4000 px on its long side, white
+  const page = await doc.getPage(i), v1 = page.getViewport({scale:1});
+  const vp = page.getViewport({scale:4000 / Math.max(v1.width, v1.height)}), c = document.createElement('canvas');
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  await page.render({canvasContext:g, viewport:vp}).promise;
+  page.cleanup();
+  c.naturalWidth = c.width; c.naturalHeight = c.height;   // then it is used like a photo (grayAt, photoURL)
+  return c;
+}
 async function photoImage(file){
   const url = URL.createObjectURL(file);
   try{ const im = new Image(); im.src = url; await im.decode(); return im; }
@@ -2906,15 +2927,33 @@ async function omrRead(file){                          // file: a photo file, or
   if(omr.busy) return;
   camStop(); stopPhoto(); omr.busy = true; omr.lines = []; omr.sel = null; omr.range = null; omr.fresh = null; omr.undo = null; omr.photo = null; explore.cur = null;
   omr.name = file && file.name ? file.name.replace(/\.[^.]+$/, '') : '';
-  omr.msg = 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
+  const pdf = isPDF(file); let doc = null;
+  omr.msg = pdf ? 'Opening the PDF…' : 'Opening the photo…'; omr.kind = ''; renderPrompt(); renderBoard();
   if(photoInstr()) loadInstrument(photoInstr(), OMR_CFG.sounds[photoInstr()]).catch(() => {});     // ready by the time it is read
   try{
-    let im;
-    try{ im = await photoImage(file); }catch(e){ throw new Error('photo'); }
+    // the pages: one photo, or the pages of a PDF (drawn one at a time, the first PDF_PAGES)
+    let im, n = 1, total = 1;
+    if(pdf){
+      const pdfjs = await loadPdfjs();
+      try{ doc = await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false}).promise; }
+      catch(e){ throw new Error(e && e.name === 'PasswordException' ? 'pdfpass' : 'pdf'); }
+      total = doc.numPages; n = Math.min(total, PDF_PAGES);
+    } else {
+      try{ im = await photoImage(file); }catch(e){ throw new Error('photo'); }
+    }
     await omrLoad();
-    omrStatus('Looking for the staves…'); await pause();
-    const {staves, f} = findAtBestScale(im);
-    if(!staves.length){ omrStatus('No staff found. Take the photo again from straight above, with the page filling the picture and good light.', 'bad'); return; }
+    const staves = []; let photo = null;
+    for(let p = 1; p <= n; p++){
+      if(doc){ omrStatus(n > 1 ? `Opening page ${p} of ${n}…` : 'Opening the page…'); await pause();
+        try{ im = await pdfPage(doc, p); }catch(e){ throw new Error('pdf'); } }
+      omrStatus(n > 1 ? `Looking for the staves on page ${p} of ${n}…` : 'Looking for the staves…'); await pause();
+      const found = findAtBestScale(im);
+      if(n === 1 && found.staves.length) photo = photoURL(im, found.f);   // for marking a mistake (one page only)
+      staves.push(...found.staves);
+      if(doc) im.width = im.height = 0;               // the page's picture is no longer needed
+    }
+    if(doc){ doc.destroy(); doc = null; }
+    if(!staves.length){ omrStatus(pdf ? 'No staff found in this PDF.' : 'No staff found. Take the photo again from straight above, with the page filling the picture and good light.', 'bad'); return; }
     // the whole page: every staff is read, then the page is shown as one score. The time signature
     // is printed only on the first line, so the one in force is carried on to the next lines (fitBars
     // uses it there too)
@@ -2939,15 +2978,21 @@ async function omrRead(file){                          // file: a photo file, or
     pageClef(lines);
     // empty staves (blank ones at the foot of a page) are not lines of music
     for(let i = lines.length - 1; i >= 0; i--) if(!lines[i].tokens.some(t => OMR.units(t) != null || t.startsWith('multirest-'))) lines.splice(i, 1);
-    if(!lines.length){ omrStatus('The staves in this photo have no notes. Take a photo of a page with music.', 'bad'); return; }
-    omr.lines = lines; omr.view = 'score'; omr.photo = photoURL(im, f); omr.undo = null;
+    if(!lines.length){ omrStatus(pdf ? 'The staves in this PDF have no notes.' : 'The staves in this photo have no notes. Take a photo of a page with music.', 'bad'); return; }
+    omr.lines = lines; omr.view = 'score'; omr.photo = photo; omr.undo = null;
     const unsure = lines.reduce((n, l) => n + l.probs.filter(p => p < UNSURE).length, 0);
     omr.kind = 'good';
-    omr.msg = `The whole page is read (${lines.length} line${lines.length > 1 ? 's' : ''}). Press Play to hear it. Tap a note to correct it.`
+    omr.msg = (n > 1 ? `All ${n} pages are read (${lines.length} lines).` : `The whole page is read (${lines.length} line${lines.length > 1 ? 's' : ''}).`)
+      + (total > n ? ` Only the first ${n} of the ${total} pages are read.` : '')
+      + ` Press Play to hear it. Tap a note to correct it.`
       + (unsure ? ` Orange: the reader is not sure (${unsure}), check these first.` : '') ;
   }catch(e){
     omr.kind = 'bad';
+    if(doc) doc.destroy();
     omr.msg = e.message === 'photo' ? 'This photo could not be opened. Try another one (JPEG or PNG).'
+      : e.message === 'pdf' ? 'This PDF could not be opened. Try another one, or a photo of the page.'
+      : e.message === 'pdfpass' ? 'This PDF has a password. Save a copy without it and try again.'
+      : e.message === 'pdflib' ? 'The PDF reader could not be loaded. Check the internet connection and try again.'
       : 'The music reader could not be loaded. Check the internet connection and try again.';
   }finally{
     omr.busy = false; renderPrompt(); renderBoard();

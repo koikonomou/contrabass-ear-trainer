@@ -36,12 +36,12 @@ You see the chord's notes and its arpeggio with fingerings, press Play for a one
 chord pad from Paul Del Nero's *Playing the Changes*, and play along. "Hear the arpeggio"
 plays it on the bass first, so you know what to practise.
 
-**Photo** *(under development)* — Take a photo of a page of printed music, or choose one
-from your library. The whole page is read and written out again as one score. Notes the
+**Photo** *(under development)* — Take a photo of a page of printed music, or open a photo
+or a PDF from your device (a PDF is read page by page, up to 10 pages). The whole page is read and written out again as one score. Notes the
 reader is not sure about are marked in orange. Tap a note to fix it, or tap the clef to fix
 the key signature. Press Play to hear it on the piano or the bass (pizz or arco), with
 the metronome if you like, and **Download PDF** gives you the score on A4 pages, ready to
-print. The photo never leaves your phone.
+print. The photo or PDF never leaves your device.
 
 On every screen, the **Show** buttons at the top let you hide the staff or the fingerboard
 when you don't need them (each screen remembers its own choice).
@@ -80,7 +80,8 @@ your device — and also means that clearing your browser data wipes it. Fair tr
 
 The Photo tab loads two more files the first time you use it: the music reader (a
 22 MB neural network that runs right in your browser, so the photo is never uploaded)
-and the piano sounds.
+and the piano sounds. Opening a PDF also loads Mozilla's [pdf.js](https://mozilla.github.io/pdf.js/),
+which turns each page into a picture on your device.
 
 ---
 
