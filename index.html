@@ -36,6 +36,7 @@
   --g-teal:radial-gradient(130% 100% at 50% -8%, #c9f5ea 0%, #4fbfad 34%, #173d39 64%, #141418 86%);
   --g-pink:radial-gradient(90% 150% at 85% 0%, #ffd3e0 0%, #e8789d 30%, #4b2232 62%, #141418 86%);
   --g-blue:radial-gradient(130% 100% at 50% -8%, #cfe6ff 0%, #5d9cf0 34%, #1d2f4d 64%, #141418 86%);
+  --g-gold:radial-gradient(130% 100% at 50% -8%, #fff0c4 0%, #f0bf4f 34%, #4a3713 64%, #141418 86%);
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -72,7 +73,7 @@ button:disabled{cursor:default}
 .tile.wide{grid-column:1/-1;min-height:118px}
 .tile b{display:block;font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.05;letter-spacing:-.015em;color:#fff}
 .tile span.sub{display:block;font:500 11.5px/1.35 var(--font-mono);letter-spacing:.04em;color:rgba(255,255,255,.66);margin-top:5px}
-.g-peach{--g:var(--g-peach)} .g-coral{--g:var(--g-coral)} .g-lav{--g:var(--g-lav)} .g-teal{--g:var(--g-teal)} .g-pink{--g:var(--g-pink)} .g-blue{--g:var(--g-blue)}
+.g-peach{--g:var(--g-peach)} .g-coral{--g:var(--g-coral)} .g-lav{--g:var(--g-lav)} .g-teal{--g:var(--g-teal)} .g-pink{--g:var(--g-pink)} .g-blue{--g:var(--g-blue)} .g-gold{--g:var(--g-gold)}
 
 /* practice screen */
 .practice{display:flex;flex-direction:column;gap:14px}
@@ -189,6 +190,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .pill:disabled{opacity:.45}
 .types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
 .types .pill{padding:9px 6px;font-size:15px}
+.types.inv{grid-template-columns:repeat(2,minmax(0,1fr))}
 .padprog{width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .padprog i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s linear}
 .hint a{color:var(--accent)}
@@ -1018,7 +1020,7 @@ const store = {
 };
 
 /* ---------- settings, stats, scale library ---------- */
-const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, photoSound:'piano', photoChords:false, scalePad:false};
+const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, arpKey:'C', arpInv:'all', photoSound:'piano', photoChords:false, scalePad:false};
 const savedSettings = store.get('cbet.settings', {});
 const settings = Object.assign({}, DEFAULTS, savedSettings);
 if(savedSettings.key && !savedSettings.sel) settings.sel = savedSettings.key; // older version stored "key"
@@ -1079,6 +1081,35 @@ const STARTERS = [
   {id:"Abm",tonic:"Ab",mode:'minor',pos:[[0,4,4],[1,1,1],[1,2,1],[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1]]}
 ];
 const library = STARTERS;
+// Arpeggios (owner, 2026-12-26): the teacher's "Triads with Inversions for Upright Bass in All Keys", made by
+// tools/triads_from_score.py (strings and fingers from the score, notes checked against its MIDI, three typos
+// fixed as the teacher confirmed). Each key: root position, 1st inversion, 2nd inversion, 4 notes up each,
+// [string, semitones above open, finger] as in STARTERS. The score marks no position shifts.
+const ARPEGGIOS = [
+  {id:"C", tonic:"C", bars:[[[1,3,2],[2,2,1],[3,0,0],[3,5,4]],[[0,0,0],[0,3,2],[1,3,2],[2,2,1]],[[0,3,2],[1,3,2],[2,2,1],[3,0,0]]]},
+  {id:"F", tonic:"F", bars:[[[0,1,1],[1,0,0],[1,3,4],[2,3,4]],[[1,0,0],[1,3,4],[2,3,4],[3,2,2]],[[1,3,2],[2,3,2],[3,2,1],[3,5,4]]]},
+  {id:"Bb", tonic:"Bb", bars:[[[1,1,1],[2,0,0],[2,3,4],[3,3,4]],[[2,0,0],[2,3,4],[3,3,4],[3,7,1]],[[0,1,1],[1,1,1],[2,0,0],[2,3,4]]]},
+  {id:"Eb", tonic:"Eb", bars:[[[2,1,1],[3,0,0],[3,3,4],[3,8,2]],[[0,3,4],[1,1,1],[2,1,1],[3,0,0]],[[1,1,1],[2,1,1],[3,0,0],[3,3,4]]]},
+  {id:"Ab", tonic:"Ab", bars:[[[0,4,4],[1,3,2],[2,1,1],[3,1,1]],[[1,3,4],[2,1,1],[3,1,1],[3,5,4]],[[2,1,1],[3,1,1],[3,5,4],[3,8,2]]]},
+  {id:"Db", tonic:"Db", bars:[[[1,4,4],[2,3,2],[3,1,1],[3,6,4]],[[0,1,1],[0,4,4],[1,4,4],[2,3,2]],[[0,4,4],[1,4,4],[2,3,2],[3,1,1]]]},
+  {id:"Gb", tonic:"Gb", bars:[[[0,2,2],[1,1,1],[1,4,4],[2,4,4]],[[1,1,1],[1,4,4],[2,4,4],[3,3,2]],[[1,4,4],[2,4,4],[3,3,2],[3,6,4]]]},
+  {id:"Cb", tonic:"Cb", bars:[[[1,2,2],[2,1,1],[2,4,4],[3,4,4]],[[2,1,1],[2,4,4],[3,4,4],[3,8,2]],[[0,2,2],[1,2,2],[2,1,1],[2,4,4]]]},
+  {id:"G", tonic:"G", bars:[[[0,3,2],[1,2,1],[2,0,0],[3,0,0]],[[1,2,1],[2,0,0],[3,0,0],[3,4,4]],[[2,0,0],[3,0,0],[3,4,4],[3,7,4]]]},
+  {id:"D", tonic:"D", bars:[[[2,0,0],[2,4,4],[3,2,1],[3,7,1]],[[0,2,1],[1,0,0],[2,0,0],[2,4,4]],[[1,0,0],[2,0,0],[2,4,4],[3,2,1]]]},
+  {id:"A", tonic:"A", bars:[[[1,0,0],[1,4,4],[2,2,1],[3,2,1]],[[1,4,4],[2,2,1],[3,2,1],[3,6,4]],[[0,0,0],[1,0,0],[1,4,4],[2,2,1]]]},
+  {id:"E", tonic:"E", bars:[[[0,0,0],[0,4,4],[1,2,1],[2,2,1]],[[0,4,4],[1,2,2],[2,2,2],[3,1,1]],[[1,2,2],[2,2,2],[3,1,1],[3,4,4]]]},
+  {id:"B", tonic:"B", bars:[[[1,2,2],[2,1,1],[2,4,4],[3,4,4]],[[2,1,1],[2,4,4],[3,4,4],[3,8,2]],[[0,2,2],[1,2,2],[2,1,1],[2,4,4]]]},
+  {id:"Fs", tonic:"F#", bars:[[[0,2,2],[1,1,1],[1,4,4],[2,4,4]],[[1,1,1],[1,4,4],[2,4,4],[3,3,2]],[[1,4,4],[2,4,4],[3,3,2],[3,6,4]]]},
+  {id:"Cs", tonic:"C#", bars:[[[1,4,4],[2,3,2],[3,1,1],[3,6,4]],[[0,1,1],[0,4,4],[1,4,4],[2,3,2]],[[0,4,4],[1,4,4],[2,3,2],[3,1,1]]]}
+];
+const ARP_INV = [['root', 'Root'], [1, '1st inversion'], [2, '2nd inversion'], ['all', 'All three']];
+// The chosen key and inversion as a scale object (the major key's notes and signature, the chosen notes in
+// order), so the Scales screen, staff and fingerboard work unchanged. arp = the notes in groups of 4.
+function arpScale(){
+  const a = ARPEGGIOS.find(x => x.id === settings.arpKey) || ARPEGGIOS[0];
+  const inv = settings.arpInv === 'all' ? [0, 1, 2] : [settings.arpInv === 'root' ? 0 : Number(settings.arpInv)];
+  return {id:'arp-' + a.id, tonic:a.tonic, mode:'major', arp:true, pos:inv.flatMap(i => a.bars[i])};
+}
 
 /* ---------- chord pads (Paul Del Nero, "Playing the Changes") ---------- */
 // The build sets this: 'off' = no Chords tab, 'embedded' = a few pads inside the page
@@ -1147,11 +1178,11 @@ const scaleLabel = sc => ({name:noteName(parse(sc.tonic)), sub:sc.mode});
 /* ---------- what is being practised ---------- */
 // The Chords screen has its own root (any of Paul's 12); its notes, fingers and key signature come
 // from the major scale built on that root.
-function activeScales(){ const id = settings.mode === 'chords' ? settings.chordRoot : settings.sel; return [library.find(x => x.id === id) || library[0]]; }
+function activeScales(){ if(settings.mode === 'arp') return [arpScale()]; const id = settings.mode === 'chords' ? settings.chordRoot : settings.sel; return [library.find(x => x.id === id) || library[0]]; }
 const focus = () => activeScales()[0];
 // Show / hide the staff and the fingerboard, chosen on each tile. Find it needs the fingerboard
 // (you answer on it), Read it needs both, Tap & hear needs the fingerboard; Photo can hide it.
-const VIEW_OPTS = {explore:['staff', 'neck'], chords:[], name:['staff', 'neck'], find:['staff'], play:['staff'], photo:['neck']};
+const VIEW_OPTS = {explore:['staff', 'neck'], arp:['staff', 'neck'], chords:[], name:['staff', 'neck'], find:['staff'], play:['staff'], photo:['neck']};
 // Chords (Paul Del Nero's pads): no staff and no fingerboard, only the chord's name and notes (owner, 2026-12-06)
 const VIEW_HIDE = {chords:['staff', 'neck']};
 const shows = part => !(VIEW_HIDE[settings.mode] || []).includes(part) && (!(VIEW_OPTS[settings.mode] || []).includes(part) || (settings.views[settings.mode] || {})[part] !== false);
@@ -1180,7 +1211,7 @@ const posOf = m => activePositions().find(p => p.midi === m) || allPositions(12)
 function whereText(p, fing){
   const st = STRINGS[p.s].name;
   if(p.n === 0) return `open ${st} string`;
-  const f = fing[p.s + ':' + p.n];
+  const f = p.f != null && p.f !== '' ? (p.shift ? '–' : '') + p.f : fing[p.s + ':' + p.n];
   if(!f) return `${st} string`;
   const lab = String(f);
   return lab[0] === '–' ? `${st} string, finger ${lab.slice(1)} (shift up)` : `${st} string, finger ${lab}`;
@@ -1464,7 +1495,7 @@ function onTap(pos){
   const midi = STRINGS[pos.s].midi + pos.n;
   flash = {s:pos.s, n:pos.n, id:Date.now()};
   const mode = settings.mode;
-  if(mode === 'explore') return; // metronome tab is for listening
+  if(mode === 'explore' || mode === 'arp') return; // metronome tabs are for listening
   if(mode === 'play'){ explore.cur = {s:pos.s, n:pos.n}; stopAll(); play(midi, 0, 1, pos.s); renderPrompt(); renderBoard(); return; }
   if(mode === 'name' || q.target == null || q.solved){ play(midi, 0, 1, pos.s); renderBoard(); return; }
   clearTimeout(autoTimer); stopAll(); play(midi, 0, 1, pos.s);
@@ -1610,14 +1641,14 @@ function tickAlong(a){
       const p = ps[i];
       if(p){
         playAt(p.midi, when, 1, p.s, 60 / settings.bpm * 0.96); // arco: bow until the next note
-        seqTimers.push(setTimeout(() => { if(along !== a) return; explore.cur = {s:p.s, n:p.n, midi:p.midi}; flash = {s:p.s, n:p.n, id:Date.now()}; renderBoard(); updateExploreStaff(); }, Math.max(0, (when - ctx.currentTime) * 1000)));
+        seqTimers.push(setTimeout(() => { if(along !== a) return; explore.cur = {s:p.s, n:p.n, midi:p.midi, f:p.f, shift:p.shift}; flash = {s:p.s, n:p.n, id:Date.now()}; renderBoard(); updateExploreStaff(); }, Math.max(0, (when - ctx.currentTime) * 1000)));
       }
     }
     a.next += 60 / settings.bpm; a.i++;
     if(a.i >= beats){
       if(settings.loop){ a.i = 0; continue; }
       clearInterval(a.timer); // let the last note ring out, then show Play again
-      seqTimers.push(setTimeout(() => { if(along === a){ along = null; if(settings.mode === 'explore') renderPrompt(); } }, Math.max(0, (a.next - ctx.currentTime) * 1000)));
+      seqTimers.push(setTimeout(() => { if(along === a){ along = null; if(settings.mode === 'explore' || settings.mode === 'arp') renderPrompt(); } }, Math.max(0, (a.next - ctx.currentTime) * 1000)));
       return;
     }
   }
@@ -1628,7 +1659,7 @@ function tickAlong(a){
 // major ii-V-I (F: FMaj7, Gm7, C7, FMaj7), natural minor i-iv-bVII-i (A minor: Am7, Dm7, G7, Am7).
 const scalePadMode = () => PADS.mode === 'off' || !OMR_CFG.chords ? null : settings.scalePad === true ? 'key' : settings.scalePad || null;
 function scaleChords(){                              // [{name, pad}] one a bar (4), or null
-  const mode = scalePadMode(); if(!mode) return null;
+  const mode = scalePadMode(); if(!mode || settings.mode === 'arp') return null;
   const I = info(focus());
   const degs = mode === 'key' ? [[0], [0], [0], [0]].map(([d]) => [d, I.minor ? 'min7' : 'Maj7'])
     : I.minor ? [[0, 'min7'], [3, 'min7'], [6, '7'], [0, 'min7']] : [[0, 'Maj7'], [1, 'min7'], [4, '7'], [0, 'Maj7']];
@@ -1644,7 +1675,7 @@ function showCount(n){
   if(nm) nm.innerHTML = `<span class="count">${[1, 2, 3, 4].map(k => `<b${k === n ? ' class="on"' : ''}>${k}</b>`).join('')}</span>`;
   if(wh) wh.textContent = n < 4 ? 'Get ready…' : 'Start!';
 }
-function stopAlong(){ along = null; stopSequence(); stopAll(); if(settings.mode === 'explore') renderPrompt(); }
+function stopAlong(){ along = null; stopSequence(); stopAll(); if(settings.mode === 'explore' || settings.mode === 'arp') renderPrompt(); }
 function updateExploreStaff(){
   const box = $('#exStaff'), f = focus(); if(!box || !f) return;
   const cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
@@ -1655,6 +1686,10 @@ function updateExploreStaff(){
 // again and down to the key note = 16 notes, 4 bars of 4/4
 function scaleSeq(sc){
   const up = info(sc).positions;
+  if(sc.arp){                                        // each inversion up and down (the teacher, 2026-12-26), top note twice
+    const out = []; for(let i = 0; i < up.length; i += 4){ const g = up.slice(i, i + 4); out.push(...g, ...g.slice().reverse()); }
+    return out;
+  }
   return up.concat(up.slice().reverse());
 }
 
@@ -1701,13 +1736,14 @@ function staffSVG(sp, placeholder, sc){
   return out.join('');
 }
 function scaleStaffSVG(sc, cur, list){
-  const h = 6, Y0 = 92, yOf = dn => Y0 - (dn - 18) * h, W = 380 + Math.max(0, info(sc).sig.length - 2) * 12, H = 142;
+  const h = 6, Y0 = 92, yOf = dn => Y0 - (dn - 18) * h, W = 380 + Math.max(0, info(sc).sig.length - 2) * 12 + Math.max(0, (list || info(sc).positions).length - 8) * 30, H = 142;
   const out = [`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scale in bass clef with fingerings">`];
   for(let dn = 18; dn <= 26; dn += 2) out.push(`<line class="staff-line" x1="6" x2="${W - 6}" y1="${yOf(dn)}" y2="${yOf(dn)}"/>`);
   const sigEnd = clefAndSig(out, sc, yOf);
   const ps = list || info(sc).positions, x0 = Math.max(96, sigEnd + 26), dx = ps.length > 1 ? Math.min(40, (W - 20 - x0) / (ps.length - 1)) : 0;
   ps.forEach((p, i) => {
     const sp = p.sp || spellIn(sc, p.midi), dn = writtenDn(sp), x = x0 + i * dx, y = yOf(dn);
+    if(sc.arp && i && i % 4 === 0) out.push(`<line class="staff-line" x1="${x - dx / 2}" x2="${x - dx / 2}" y1="${yOf(26)}" y2="${yOf(18)}"/>`);
     const on = cur != null && cur === p.midi;
     ledgers(out, x, dn, yOf, 12);
     const acc = sp.acc !== 0 ? accShape(sp.acc, x - 17, y, 0.85) : ''; // flats/sharps next to the note, as in class
@@ -1747,9 +1783,9 @@ function boardDots(){
     if(explore.cur) dots.push({...explore.cur, midi:STRINGS[explore.cur.s].midi + explore.cur.n, kind:'target', ring:true, label:explore.cur.label});
     return dots;
   }
-  if(mode === 'explore' || mode === 'play'){
+  if(mode === 'explore' || mode === 'play' || mode === 'arp'){
     activePositions().forEach(keyDot);
-    if(explore.cur){ const m = STRINGS[explore.cur.s].midi + explore.cur.n; dots.push({...explore.cur, midi:m, kind:'target', ring:true, label:label({midi:m}), finger:fing[explore.cur.s + ':' + explore.cur.n]}); }
+    if(explore.cur){ const m = STRINGS[explore.cur.s].midi + explore.cur.n; dots.push({...explore.cur, midi:m, kind:'target', ring:true, label:label({midi:m}), finger:explore.cur.f != null && explore.cur.f !== '' ? (explore.cur.shift ? '–' : '') + explore.cur.f : fing[explore.cur.s + ':' + explore.cur.n]}); }
     return dots;
   }
   if(q.target != null){
@@ -1832,13 +1868,13 @@ function renderPrompt(){
   const mode = settings.mode, el = $('#prompt');
   const scoreTxt = score.total ? `${score.right}/${score.total} first try · streak ${score.streak}` : '';
   let top = '', staff, nameLine = '', where = '', controls = '', wide = false, feedback = '';
-  if(mode === 'explore'){
+  if(mode === 'explore' || mode === 'arp'){
     const f = focus(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = shows('staff') ? scaleStaffSVG(f, cur) : ''; wide = true;
     nameLine = cur != null ? nameMidi(cur) : '';
     where = cur != null ? whereText(explore.cur, fingering()) : 'Choose the tempo and press Play.';
     // One compact row (owner, 2026-12-08: "the metronome doesn't need to be so big")
-    controls = `<div class="transport">
+    controls = (mode === 'arp' ? `<div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
         ${along ? orb('stop', ICON_STOP, '', ' aria-label="Stop"') : orb('along', ICON_PLAY, '', ' aria-label="Play"')}
         <div class="tempo">
           <button class="tbtn" data-act="slower" aria-label="Slower">−</button>
@@ -1900,7 +1936,7 @@ function renderPrompt(){
   }
   const quiz = !wide ? ' quiz' : '';
   el.innerHTML = `<div class="card staff-card${wide ? ' wide' : ''}${quiz}"${wide ? ' id="exStaff"' : ''}>${top ? `<div class="card-top">${top}</div>` : ''}${staff}<div class="note-name">${nameLine}</div><div class="where">${where}</div></div>
-    ${controls || feedback ? `<div class="card controls${quiz}${mode === 'explore' ? ' compact' : ''}">${feedback}${controls}</div>` : ''}`;
+    ${controls || feedback ? `<div class="card controls${quiz}${mode === 'explore' || mode === 'arp' ? ' compact' : ''}">${feedback}${controls}</div>` : ''}`;
 }
 function renderAnswers(){
   const el = $('#answers');
@@ -1923,6 +1959,7 @@ function renderAnswers(){
 // added here as new tiles.
 const MODES = [
   {id:'explore', t:'Scales', s:'Major and minor, with the metronome', g:'practice', cls:'g-peach'},
+  {id:'arp', t:'Arpeggios', s:'Major triads and their inversions', g:'practice', cls:'g-gold'},
   ...(PADS.mode !== 'off' ? [{id:'chords', t:'Chords', s:'Play along with a chord pad', g:'practice', cls:'g-coral'}] : []),
   ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo · under development', g:'practice', cls:'g-blue'}] : []),
   {id:'name', t:'Name it', s:'Hear a note, pick its name', g:'ear', cls:'g-lav'},
@@ -1945,7 +1982,9 @@ function renderHome(){
 function renderKeyBar(){
   const btn = $('#keyBtn'), mode = settings.mode;
   btn.hidden = mode === 'photo';
-  if(mode === 'chords'){
+  if(mode === 'arp'){
+    btn.innerHTML = `<span class="kb-txt"><span class="label">Key</span><span class="kb-val">${keyName(focus())}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
+  } else if(mode === 'chords'){
     const sc = focus();
     btn.innerHTML = `<span class="kb-txt"><span class="label">Chord root</span><span class="kb-val">${noteName(parse(sc.tonic))}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
   } else {
@@ -1963,7 +2002,13 @@ let sheetKind = 'major';
 const KEY_ROWS = {major:{split:'G', rows:['Flat keys', 'Sharp keys']}, minor:{split:'Dm', rows:['Sharp keys', 'Flat keys']}};
 function renderKeySheet(){
   const chords = settings.mode === 'chords';
-  $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : 'Choose a scale';
+  $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : settings.mode === 'arp' ? 'Choose a key' : 'Choose a scale';
+  if(settings.mode === 'arp'){                       // the 15 major keys, in the score's order
+    const cut = ARPEGGIOS.findIndex(a => a.id === 'G'), btn = a => `<button class="key" data-arp="${a.id}" aria-pressed="${settings.arpKey === a.id}">${noteName(parse(a.tonic))}<small>major</small></button>`;
+    $('#keyGrid').innerHTML = `<p class="label">Flat keys</p><div class="keys">${ARPEGGIOS.slice(0, cut).map(btn).join('')}</div>`
+      + `<p class="label" style="margin-top:14px">Sharp keys</p><div class="keys">${ARPEGGIOS.slice(cut).map(btn).join('')}</div>`;
+    return;
+  }
   if(chords){
     $('#keyGrid').innerHTML = `<div class="keys">${CHORD_ROOTS.map(id => { const sc = library.find(x => x.id === id);
       return `<button class="key" data-root="${id}" aria-pressed="${settings.chordRoot === id}">${noteName(parse(sc.tonic))}</button>`; }).join('')}</div>`;
@@ -3251,8 +3296,8 @@ const keySheet = $('#keySheet');
 $('#keyBtn').addEventListener('click', () => { sheetKind = focus().mode === 'minor' ? 'minor' : 'major'; renderKeySheet(); openSheet(keySheet); });
 $('#keyGrid').addEventListener('click', e => {
   const k = e.target.closest('[data-kind]'); if(k){ sheetKind = k.dataset.kind; renderKeySheet(); return; }
-  const b = e.target.closest('[data-sel],[data-root]'); if(!b) return;
-  if(b.dataset.root) settings.chordRoot = b.dataset.root; else settings.sel = b.dataset.sel;
+  const b = e.target.closest('[data-sel],[data-root],[data-arp]'); if(!b) return;
+  if(b.dataset.arp) settings.arpKey = b.dataset.arp; else if(b.dataset.root) settings.chordRoot = b.dataset.root; else settings.sel = b.dataset.sel;
   saveSettings(); lastTarget = null; closeSheet(keySheet); resetQuestion();
 });
 document.querySelectorAll('dialog.sheet').forEach(d => {
@@ -3292,6 +3337,7 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
   else if(act === 'spad'){ settings.scalePad = b.dataset.v || false; padMsg = ''; saveSettings(); if(along) startAlong(); else renderPrompt(); }
+  else if(act === 'inv'){ const v = b.dataset.v; settings.arpInv = v === 'all' || v === 'root' ? v : Number(v); saveSettings(); resetQuestion(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
   else if(act === 'slower' || act === 'faster') setBpm(settings.bpm + (act === 'faster' ? 4 : -4));
@@ -3362,6 +3408,8 @@ bindCheck('#setAuto', 'auto', () => { if(!settings.auto) clearTimeout(autoTimer)
 
 if(!library.some(x => x.id === settings.sel)) settings.sel = library[0].id;
 if(!CHORD_ROOTS.includes(settings.chordRoot)) settings.chordRoot = 'F';
+if(!ARPEGGIOS.some(a => a.id === settings.arpKey)) settings.arpKey = 'C';
+if(!ARP_INV.some(([v]) => v === settings.arpInv)) settings.arpInv = 'all';
 if(settings.mode === 'chords' && PADS.mode === 'off') settings.mode = 'explore';
 if(settings.mode === 'photo' && OMR_CFG.mode === 'off') settings.mode = 'explore';
 $('#padCredit').hidden = PADS.mode === 'off';
