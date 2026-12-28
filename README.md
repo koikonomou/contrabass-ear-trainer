@@ -30,7 +30,7 @@ how that note should sound, with its name and its place on the staff.
 **Scales** — Pick a scale (major or minor) and a tempo, press Play, and hear the scale in time
 with the metronome. Good for warming up or for just poking at it.
 
-**Arpeggios** — The major triads in all 15 keys, from the teacher's "Triads with Inversions":
+**Triads** — The major triads in all 15 keys, from the teacher's "Triads with Inversions":
 root position, 1st inversion and 2nd inversion, each one up and back down, with the metronome.
 Pick one inversion or all three. Strings and fingers for every note, as in the score.
 
@@ -57,7 +57,7 @@ when you don't need them (each screen remembers its own choice).
 | | |
 |---|---|
 | **Scales** | All 15 major scales (C, F, B♭, E♭, A♭, D♭, G♭, C♭, G, D, A, E, B, F♯, C♯) and all 15 minor scales (A, E, B, F♯, C♯, G♯, D♯, A♯, D, G, C, F, B♭, E♭, A♭), one octave each |
-| **Arpeggios** | Major triads in all 15 keys, root position and both inversions |
+| **Triads** | Major triads in all 15 keys, root position and both inversions |
 | **Note names** | A B C  · Ντο Ρε Μι |
 | **Fingerings** | As taught in class: strings and fingers for every note, from the teacher's "Major Scales", "Minor Scales" and "Triads with Inversions for Upright Bass in All Keys" (alternatives such as 2/1 shown as written) |
 
