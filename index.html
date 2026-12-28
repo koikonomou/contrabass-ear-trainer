@@ -1958,7 +1958,7 @@ function renderPrompt(){
     nameLine = cur != null ? (explore.cur.sp ? noteName(explore.cur.sp) : nameMidi(cur)) : '';
     where = cur != null ? whereText(explore.cur, fingering()) : 'Choose the tempo and press Play.';
     // One compact row (owner, 2026-12-08: "the metronome doesn't need to be so big")
-    controls = (mode === 'arp' ? `<div class="types${TRI_TYPES.length % 3 ? ' inv' : ''}" role="group" aria-label="Triad">${TRI_TYPES.map(([v, t]) => `<button class="pill" data-act="ttype" data-v="${v}" aria-pressed="${triType()[0] === v}">${t}</button>`).join('')}</div><div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
+    controls = (mode === 'arp' ? `<div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
         ${along ? orb('stop', ICON_STOP, '', ' aria-label="Stop"') : orb('along', ICON_PLAY, '', ' aria-label="Play"')}
         <div class="tempo">
           <button class="tbtn" data-act="slower" aria-label="Slower">−</button>
@@ -2080,17 +2080,19 @@ function renderViewBar(){
   $('#viewBar').innerHTML = !opts.length ? '' : '<span class="label">Show</span>' + opts.map(k => { const on = shows(k);
     return `<button class="pill" data-view="${k}" aria-pressed="${on}">${on ? ICON_EYE : ICON_EYE_OFF} ${k === 'staff' ? 'Staff' : 'Fingerboard'}</button>`; }).join('');
 }
-let sheetKind = 'major';
+let sheetKind = 'major', sheetTri = 'maj';
 // Where each list splits into its two rows (the teacher's score order): majors C + flat keys, then
 // sharp keys; minors A + sharp keys, then flat keys
 const KEY_ROWS = {major:{split:'G', rows:['Flat keys', 'Sharp keys']}, minor:{split:'Dm', rows:['Sharp keys', 'Flat keys']}};
 function renderKeySheet(){
   const chords = settings.mode === 'chords';
   $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : settings.mode === 'arp' ? 'Choose the root' : 'Choose a scale';
-  if(settings.mode === 'arp'){                       // the type's 15 roots, in the score's order
-    const t = triType(), list = TRIADS[t[0]], cut = list.findIndex(a => a.id === (t[2] === 'minor' ? 'E' : 'G'));
-    const btn = a => `<button class="key" data-arp="${a.id}" aria-pressed="${arpScale().tonic === a.tonic}">${noteName(parse(a.tonic))}<small>${t[1].toLowerCase()}</small></button>`;
-    $('#keyGrid').innerHTML = `<p class="label">Flat keys</p><div class="keys">${list.slice(0, cut).map(btn).join('')}</div>`
+  if(settings.mode === 'arp'){                       // the type's 15 roots, in the score's order; the type switch on top, as in Scales
+    const t = TRI_TYPES.find(x => x[0] === sheetTri) || TRI_TYPES[0], list = TRIADS[t[0]], cut = list.findIndex(a => a.id === (t[2] === 'minor' ? 'E' : 'G'));
+    const on = a => triType()[0] === t[0] && arpScale().tonic === a.tonic;
+    const btn = a => `<button class="key" data-arp="${a.id}" data-tri="${t[0]}" aria-pressed="${on(a)}">${noteName(parse(a.tonic))}<small>${t[1].toLowerCase()}</small></button>`;
+    $('#keyGrid').innerHTML = (TRI_TYPES.length > 1 ? `<div class="seg" role="group" aria-label="Triad type">${TRI_TYPES.map(([v, l]) => `<button data-trikind="${v}" aria-pressed="${v === t[0]}">${l}</button>`).join('')}</div>` : '')
+      + `<p class="label" style="margin-top:14px">Flat keys</p><div class="keys">${list.slice(0, cut).map(btn).join('')}</div>`
       + `<p class="label" style="margin-top:14px">Sharp keys</p><div class="keys">${list.slice(cut).map(btn).join('')}</div>`;
     return;
   }
@@ -3378,11 +3380,12 @@ $('#viewBar').addEventListener('click', e => {
   saveSettings(); render();
 });
 const keySheet = $('#keySheet');
-$('#keyBtn').addEventListener('click', () => { sheetKind = focus().mode === 'minor' ? 'minor' : 'major'; renderKeySheet(); openSheet(keySheet); });
+$('#keyBtn').addEventListener('click', () => { sheetKind = focus().mode === 'minor' ? 'minor' : 'major'; sheetTri = triType()[0]; renderKeySheet(); openSheet(keySheet); });
 $('#keyGrid').addEventListener('click', e => {
   const k = e.target.closest('[data-kind]'); if(k){ sheetKind = k.dataset.kind; renderKeySheet(); return; }
+  const tk = e.target.closest('[data-trikind]'); if(tk){ sheetTri = tk.dataset.trikind; renderKeySheet(); return; }
   const b = e.target.closest('[data-sel],[data-root],[data-arp]'); if(!b) return;
-  if(b.dataset.arp) settings.arpKey = b.dataset.arp; else if(b.dataset.root) settings.chordRoot = b.dataset.root; else settings.sel = b.dataset.sel;
+  if(b.dataset.arp){ settings.triType = b.dataset.tri; settings.arpKey = b.dataset.arp; } else if(b.dataset.root) settings.chordRoot = b.dataset.root; else settings.sel = b.dataset.sel;
   saveSettings(); lastTarget = null; closeSheet(keySheet); resetQuestion();
 });
 document.querySelectorAll('dialog.sheet').forEach(d => {
@@ -3422,8 +3425,6 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
   else if(act === 'spad'){ settings.scalePad = b.dataset.v || false; padMsg = ''; saveSettings(); if(along) startAlong(); else renderPrompt(); }
-  else if(act === 'ttype'){ const pc = parse(arpScale().tonic).pc, list = TRIADS[b.dataset.v] || TRIADS.maj;   // the same root when the type has it
-    settings.triType = b.dataset.v; settings.arpKey = (list.find(a => parse(a.tonic).pc === pc) || list[0]).id; saveSettings(); resetQuestion(); }
   else if(act === 'inv'){ const v = b.dataset.v; settings.arpInv = v === 'all' || v === 'root' ? v : Number(v); saveSettings(); resetQuestion(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
