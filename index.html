@@ -1174,7 +1174,11 @@ const TRIADS = {
   ],
 };
 // [id, label, the key signature used in the score (major key of the root, or minor)]
-const TRI_TYPES = [['maj', 'Major', 'major'], ['min', 'Minor', 'minor'], ['aug', 'Augmented', 'major'], ['dim', 'Diminished', 'minor'], ['sus4', 'Sus4', 'major']];
+const TRI_ALL = [['maj', 'Major', 'major'], ['min', 'Minor', 'minor'], ['aug', 'Augmented', 'major'], ['dim', 'Diminished', 'minor'], ['sus4', 'Sus4', 'major']];
+// Shown now (owner, 2026-12-28: "publish only the minor"): augmented, diminished and sus4 wait for the teacher's
+// answer on their typos. To show one, add its id here.
+const TRI_SHOWN = ['maj', 'min'];
+const TRI_TYPES = TRI_ALL.filter(t => TRI_SHOWN.includes(t[0]));
 const ARP_INV = [['root', 'Root'], [1, '1st inversion'], [2, '2nd inversion'], ['all', 'All three']];
 const triType = () => TRI_TYPES.find(t => t[0] === settings.triType) || TRI_TYPES[0];
 // The chosen triad and inversion as a scale object (the score's key signature, the chosen notes in order, spelled
@@ -1954,7 +1958,7 @@ function renderPrompt(){
     nameLine = cur != null ? (explore.cur.sp ? noteName(explore.cur.sp) : nameMidi(cur)) : '';
     where = cur != null ? whereText(explore.cur, fingering()) : 'Choose the tempo and press Play.';
     // One compact row (owner, 2026-12-08: "the metronome doesn't need to be so big")
-    controls = (mode === 'arp' ? `<div class="types" role="group" aria-label="Triad">${TRI_TYPES.map(([v, t]) => `<button class="pill" data-act="ttype" data-v="${v}" aria-pressed="${triType()[0] === v}">${t}</button>`).join('')}</div><div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
+    controls = (mode === 'arp' ? `<div class="types${TRI_TYPES.length % 3 ? ' inv' : ''}" role="group" aria-label="Triad">${TRI_TYPES.map(([v, t]) => `<button class="pill" data-act="ttype" data-v="${v}" aria-pressed="${triType()[0] === v}">${t}</button>`).join('')}</div><div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
         ${along ? orb('stop', ICON_STOP, '', ' aria-label="Stop"') : orb('along', ICON_PLAY, '', ' aria-label="Play"')}
         <div class="tempo">
           <button class="tbtn" data-act="slower" aria-label="Slower">−</button>
