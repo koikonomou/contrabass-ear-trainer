@@ -1020,7 +1020,7 @@ const store = {
 };
 
 /* ---------- settings, stats, scale library ---------- */
-const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, arpKey:'C', arpInv:'all', photoSound:'piano', photoChords:false, scalePad:false};
+const DEFAULTS = {sel:'F', mode:'name', naming:'letters', prelude:'tonic', hints:'dots', fingers:true, auto:true, octave:false, bpm:60, metro:true, loop:false, volume:100, tech:'pizz', chord:'Maj7', chordRoot:'F', views:{}, arpKey:'C', arpInv:'all', triType:'maj', photoSound:'piano', photoChords:false, scalePad:false};
 const savedSettings = store.get('cbet.settings', {});
 const settings = Object.assign({}, DEFAULTS, savedSettings);
 if(savedSettings.key && !savedSettings.sel) settings.sel = savedSettings.key; // older version stored "key"
@@ -1081,34 +1081,109 @@ const STARTERS = [
   {id:"Abm",tonic:"Ab",mode:'minor',pos:[[0,4,4],[1,1,1],[1,2,1],[1,4,4],[2,1,1],[2,2,1],[2,4,4],[3,1,1]]}
 ];
 const library = STARTERS;
-// Arpeggios (owner, 2026-12-26): the teacher's "Triads with Inversions for Upright Bass in All Keys", made by
-// tools/triads_from_score.py (strings and fingers from the score, notes checked against its MIDI, three typos
-// fixed as the teacher confirmed). Each key: root position, 1st inversion, 2nd inversion, 4 notes up each,
-// [string, semitones above open, finger] as in STARTERS. The score marks no position shifts.
-const ARPEGGIOS = [
-  {id:"C", tonic:"C", bars:[[[1,3,2],[2,2,1],[3,0,0],[3,5,4]],[[0,0,0],[0,3,2],[1,3,2],[2,2,1]],[[0,3,2],[1,3,2],[2,2,1],[3,0,0]]]},
-  {id:"F", tonic:"F", bars:[[[0,1,1],[1,0,0],[1,3,4],[2,3,4]],[[1,0,0],[1,3,4],[2,3,4],[3,2,2]],[[1,3,2],[2,3,2],[3,2,1],[3,5,4]]]},
-  {id:"Bb", tonic:"Bb", bars:[[[1,1,1],[2,0,0],[2,3,4],[3,3,4]],[[2,0,0],[2,3,4],[3,3,4],[3,7,1]],[[0,1,1],[1,1,1],[2,0,0],[2,3,4]]]},
-  {id:"Eb", tonic:"Eb", bars:[[[2,1,1],[3,0,0],[3,3,4],[3,8,2]],[[0,3,4],[1,1,1],[2,1,1],[3,0,0]],[[1,1,1],[2,1,1],[3,0,0],[3,3,4]]]},
-  {id:"Ab", tonic:"Ab", bars:[[[0,4,4],[1,3,2],[2,1,1],[3,1,1]],[[1,3,4],[2,1,1],[3,1,1],[3,5,4]],[[2,1,1],[3,1,1],[3,5,4],[3,8,2]]]},
-  {id:"Db", tonic:"Db", bars:[[[1,4,4],[2,3,2],[3,1,1],[3,6,4]],[[0,1,1],[0,4,4],[1,4,4],[2,3,2]],[[0,4,4],[1,4,4],[2,3,2],[3,1,1]]]},
-  {id:"Gb", tonic:"Gb", bars:[[[0,2,2],[1,1,1],[1,4,4],[2,4,4]],[[1,1,1],[1,4,4],[2,4,4],[3,3,2]],[[1,4,4],[2,4,4],[3,3,2],[3,6,4]]]},
-  {id:"Cb", tonic:"Cb", bars:[[[1,2,2],[2,1,1],[2,4,4],[3,4,4]],[[2,1,1],[2,4,4],[3,4,4],[3,8,2]],[[0,2,2],[1,2,2],[2,1,1],[2,4,4]]]},
-  {id:"G", tonic:"G", bars:[[[0,3,2],[1,2,1],[2,0,0],[3,0,0]],[[1,2,1],[2,0,0],[3,0,0],[3,4,4]],[[2,0,0],[3,0,0],[3,4,4],[3,7,4]]]},
-  {id:"D", tonic:"D", bars:[[[2,0,0],[2,4,4],[3,2,1],[3,7,1]],[[0,2,1],[1,0,0],[2,0,0],[2,4,4]],[[1,0,0],[2,0,0],[2,4,4],[3,2,1]]]},
-  {id:"A", tonic:"A", bars:[[[1,0,0],[1,4,4],[2,2,1],[3,2,1]],[[1,4,4],[2,2,1],[3,2,1],[3,6,4]],[[0,0,0],[1,0,0],[1,4,4],[2,2,1]]]},
-  {id:"E", tonic:"E", bars:[[[0,0,0],[0,4,4],[1,2,1],[2,2,1]],[[0,4,4],[1,2,2],[2,2,2],[3,1,1]],[[1,2,2],[2,2,2],[3,1,1],[3,4,4]]]},
-  {id:"B", tonic:"B", bars:[[[1,2,2],[2,1,1],[2,4,4],[3,4,4]],[[2,1,1],[2,4,4],[3,4,4],[3,8,2]],[[0,2,2],[1,2,2],[2,1,1],[2,4,4]]]},
-  {id:"Fs", tonic:"F#", bars:[[[0,2,2],[1,1,1],[1,4,4],[2,4,4]],[[1,1,1],[1,4,4],[2,4,4],[3,3,2]],[[1,4,4],[2,4,4],[3,3,2],[3,6,4]]]},
-  {id:"Cs", tonic:"C#", bars:[[[1,4,4],[2,3,2],[3,1,1],[3,6,4]],[[0,1,1],[0,4,4],[1,4,4],[2,3,2]],[[0,4,4],[1,4,4],[2,3,2],[3,1,1]]]}
-];
+// Triads (owner, 2026-12-26/28): the teacher's "Triads with Inversions for Upright Bass in All Keys", one score per
+// type (major, minor, augmented, diminished, sus4), made by tools/triads_from_score.py (strings, fingers and
+// spelling from the score, every note checked against its MIDI and every bar against the type's intervals, score
+// typos fixed as listed there). Each root: root position, 1st inversion, 2nd inversion, 4 notes up each,
+// [string, semitones above open, finger, letter 0-6 (C-B), accidental]. The scores mark no position shifts.
+const TRIADS = {
+  maj:[
+    {id:"C", tonic:"C", bars:[[[1,3,2,0,0],[2,2,1,2,0],[3,0,0,4,0],[3,5,4,0,0]],[[0,0,0,2,0],[0,3,2,4,0],[1,3,2,0,0],[2,2,1,2,0]],[[0,3,2,4,0],[1,3,2,0,0],[2,2,1,2,0],[3,0,0,4,0]]]},
+    {id:"F", tonic:"F", bars:[[[0,1,1,3,0],[1,0,0,5,0],[1,3,4,0,0],[2,3,4,3,0]],[[1,0,0,5,0],[1,3,4,0,0],[2,3,4,3,0],[3,2,2,5,0]],[[1,3,2,0,0],[2,3,2,3,0],[3,2,1,5,0],[3,5,4,0,0]]]},
+    {id:"Bb", tonic:"Bb", bars:[[[1,1,1,6,-1],[2,0,0,1,0],[2,3,4,3,0],[3,3,4,6,-1]],[[2,0,0,1,0],[2,3,4,3,0],[3,3,4,6,-1],[3,7,1,1,0]],[[0,1,1,3,0],[1,1,1,6,-1],[2,0,0,1,0],[2,3,4,3,0]]]},
+    {id:"Eb", tonic:"Eb", bars:[[[2,1,1,2,-1],[3,0,0,4,0],[3,3,4,6,-1],[3,8,2,2,-1]],[[0,3,4,4,0],[1,1,1,6,-1],[2,1,1,2,-1],[3,0,0,4,0]],[[1,1,1,6,-1],[2,1,1,2,-1],[3,0,0,4,0],[3,3,4,6,-1]]]},
+    {id:"Ab", tonic:"Ab", bars:[[[0,4,4,5,-1],[1,3,2,0,0],[2,1,1,2,-1],[3,1,1,5,-1]],[[1,3,4,0,0],[2,1,1,2,-1],[3,1,1,5,-1],[3,5,4,0,0]],[[2,1,1,2,-1],[3,1,1,5,-1],[3,5,4,0,0],[3,8,2,2,-1]]]},
+    {id:"Db", tonic:"Db", bars:[[[1,4,4,1,-1],[2,3,2,3,0],[3,1,1,5,-1],[3,6,4,1,-1]],[[0,1,1,3,0],[0,4,4,5,-1],[1,4,4,1,-1],[2,3,2,3,0]],[[0,4,4,5,-1],[1,4,4,1,-1],[2,3,2,3,0],[3,1,1,5,-1]]]},
+    {id:"Gb", tonic:"Gb", bars:[[[0,2,2,4,-1],[1,1,1,6,-1],[1,4,4,1,-1],[2,4,4,4,-1]],[[1,1,1,6,-1],[1,4,4,1,-1],[2,4,4,4,-1],[3,3,2,6,-1]],[[1,4,4,1,-1],[2,4,4,4,-1],[3,3,2,6,-1],[3,6,4,1,-1]]]},
+    {id:"Cb", tonic:"Cb", bars:[[[1,2,2,0,-1],[2,1,1,2,-1],[2,4,4,4,-1],[3,4,4,0,-1]],[[2,1,1,2,-1],[2,4,4,4,-1],[3,4,4,0,-1],[3,8,2,2,-1]],[[0,2,2,4,-1],[1,2,2,0,-1],[2,1,1,2,-1],[2,4,4,4,-1]]]},
+    {id:"G", tonic:"G", bars:[[[0,3,2,4,0],[1,2,1,6,0],[2,0,0,1,0],[3,0,0,4,0]],[[1,2,1,6,0],[2,0,0,1,0],[3,0,0,4,0],[3,4,4,6,0]],[[2,0,0,1,0],[3,0,0,4,0],[3,4,4,6,0],[3,7,4,1,0]]]},
+    {id:"D", tonic:"D", bars:[[[2,0,0,1,0],[2,4,4,3,1],[3,2,1,5,0],[3,7,1,1,0]],[[0,2,1,3,1],[1,0,0,5,0],[2,0,0,1,0],[2,4,4,3,1]],[[1,0,0,5,0],[2,0,0,1,0],[2,4,4,3,1],[3,2,1,5,0]]]},
+    {id:"A", tonic:"A", bars:[[[1,0,0,5,0],[1,4,4,0,1],[2,2,1,2,0],[3,2,1,5,0]],[[1,4,4,0,1],[2,2,1,2,0],[3,2,1,5,0],[3,6,4,0,1]],[[0,0,0,2,0],[1,0,0,5,0],[1,4,4,0,1],[2,2,1,2,0]]]},
+    {id:"E", tonic:"E", bars:[[[0,0,0,2,0],[0,4,4,4,1],[1,2,1,6,0],[2,2,1,2,0]],[[0,4,4,4,1],[1,2,2,6,0],[2,2,2,2,0],[3,1,1,4,1]],[[1,2,2,6,0],[2,2,2,2,0],[3,1,1,4,1],[3,4,4,6,0]]]},
+    {id:"B", tonic:"B", bars:[[[1,2,2,6,0],[2,1,1,1,1],[2,4,4,3,1],[3,4,4,6,0]],[[2,1,1,1,1],[2,4,4,3,1],[3,4,4,6,0],[3,8,2,1,1]],[[0,2,2,3,1],[1,2,2,6,0],[2,1,1,1,1],[2,4,4,3,1]]]},
+    {id:"Fs", tonic:"F#", bars:[[[0,2,2,3,1],[1,1,1,5,1],[1,4,4,0,1],[2,4,4,3,1]],[[1,1,1,5,1],[1,4,4,0,1],[2,4,4,3,1],[3,3,2,5,1]],[[1,4,4,0,1],[2,4,4,3,1],[3,3,2,5,1],[3,6,4,0,1]]]},
+    {id:"Cs", tonic:"C#", bars:[[[1,4,4,0,1],[2,3,2,2,1],[3,1,1,4,1],[3,6,4,0,1]],[[0,1,1,2,1],[0,4,4,4,1],[1,4,4,0,1],[2,3,2,2,1]],[[0,4,4,4,1],[1,4,4,0,1],[2,3,2,2,1],[3,1,1,4,1]]]},
+  ],
+  min:[
+    {id:"A", tonic:"A", bars:[[[1,0,0,5,0],[1,3,2,0,0],[2,2,1,2,0],[3,2,1,5,0]],[[1,3,2,0,0],[2,2,1,2,0],[3,2,1,5,0],[3,5,4,0,0]],[[0,0,0,2,0],[1,0,0,5,0],[1,3,2,0,0],[2,2,1,2,0]]]},
+    {id:"D", tonic:"D", bars:[[[2,0,0,1,0],[2,3,2,3,0],[3,2,1,5,0],[3,7,1,1,0]],[[0,1,1,3,0],[1,0,0,5,0],[2,0,0,1,0],[2,3,4,3,0]],[[1,0,0,5,0],[2,0,0,1,0],[2,3,4,3,0],[3,2,2,5,0]]]},
+    {id:"G", tonic:"G", bars:[[[0,3,4,4,0],[1,1,1,6,-1],[2,0,0,1,0],[3,0,0,4,0]],[[1,1,1,6,-1],[2,0,0,1,0],[3,0,0,4,0],[3,3,4,6,-1]],[[2,0,0,1,0],[3,0,0,4,0],[3,3,4,6,-1],[3,7,1,1,0]]]},
+    {id:"C", tonic:"C", bars:[[[1,3,4,0,0],[2,1,1,2,-1],[3,0,0,4,0],[3,5,4,0,0]],[[2,1,1,2,-1],[3,0,0,4,0],[3,5,4,0,0],[3,8,2,2,-1]],[[0,3,4,4,0],[1,3,4,0,0],[2,1,1,2,-1],[3,0,0,4,0]]]},
+    {id:"F", tonic:"F", bars:[[[0,1,1,3,0],[0,4,4,5,-1],[1,3,2,0,0],[2,3,2,3,0]],[[0,4,4,5,-1],[1,3,2,0,0],[2,3,2,3,0],[3,1,1,5,-1]],[[1,3,4,0,0],[2,3,4,3,0],[3,1,1,5,-1],[3,5,4,0,0]]]},
+    {id:"Bb", tonic:"Bb", bars:[[[1,1,1,6,-1],[1,4,4,1,-1],[2,3,2,3,0],[3,3,2,6,-1]],[[1,4,2,1,-1],[2,3,1,3,0],[3,3,1,6,-1],[3,6,4,1,-1]],[[0,1,1,3,0],[1,1,1,6,-1],[1,4,4,1,-1],[2,3,2,3,0]]]},
+    {id:"Eb", tonic:"Eb", bars:[[[2,1,1,2,-1],[2,4,4,4,-1],[3,3,2,6,-1],[3,8,2,2,-1]],[[0,2,2,4,-1],[1,1,1,6,-1],[2,1,1,2,-1],[2,4,4,4,-1]],[[1,1,1,6,-1],[2,1,1,2,-1],[2,4,4,4,-1],[3,3,2,6,-1]]]},
+    {id:"Ab", tonic:"Ab", bars:[[[0,4,4,5,-1],[1,2,2,0,-1],[2,1,1,2,-1],[3,1,1,5,-1]],[[1,2,2,0,-1],[2,1,1,2,-1],[3,1,1,5,-1],[3,4,4,0,-1]],[[2,1,1,2,-1],[3,1,1,5,-1],[3,4,4,0,-1],[3,8,2,2,-1]]]},
+    {id:"E", tonic:"E", bars:[[[0,0,0,2,0],[0,3,2,4,0],[1,2,1,6,0],[2,2,1,2,0]],[[0,3,2,4,0],[1,2,1,6,0],[2,2,1,2,0],[3,0,0,4,0]],[[1,2,1,6,0],[2,2,1,2,0],[3,0,0,4,0],[3,4,4,6,0]]]},
+    {id:"B", tonic:"B", bars:[[[1,2,1,6,0],[2,0,0,1,0],[2,4,4,3,1],[3,4,4,6,0]],[[2,0,0,1,0],[2,4,4,3,1],[3,4,4,6,0],[3,7,1,1,0]],[[0,2,1,3,1],[1,2,1,6,0],[2,0,0,1,0],[2,4,4,3,1]]]},
+    {id:"Fs", tonic:"F#", bars:[[[0,2,1,3,1],[1,0,0,5,0],[1,4,4,0,1],[2,4,4,3,1]],[[1,0,0,5,0],[1,4,4,0,1],[2,4,4,3,1],[3,2,1,5,0]],[[1,4,4,0,1],[2,4,4,3,1],[3,2,1,5,0],[3,6,4,0,1]]]},
+    {id:"Cs", tonic:"C#", bars:[[[1,4,4,0,1],[2,2,1,2,0],[3,1,1,4,1],[3,6,4,0,1]],[[0,0,0,2,0],[0,4,4,4,1],[1,4,4,0,1],[2,2,1,2,0]],[[0,4,4,4,1],[1,4,4,0,1],[2,2,2,2,0],[3,1,1,4,1]]]},
+    {id:"Gs", tonic:"G#", bars:[[[0,4,4,4,1],[1,2,2,6,0],[2,1,1,1,1],[3,1,1,4,1]],[[1,2,2,6,0],[2,1,1,1,1],[3,1,1,4,1],[3,4,4,6,0]],[[2,1,1,1,1],[3,1,1,4,1],[3,4,4,6,0],[3,8,2,1,1]]]},
+    {id:"Ds", tonic:"D#", bars:[[[2,1,1,1,1],[2,4,4,3,1],[3,3,2,5,1],[3,8,2,1,1]],[[0,2,2,3,1],[1,1,1,5,1],[2,1,1,1,1],[2,4,4,3,1]],[[1,1,1,5,1],[2,1,1,1,1],[2,4,4,3,1],[3,3,2,5,1]]]},
+    {id:"As", tonic:"A#", bars:[[[1,1,1,5,1],[1,4,4,0,1],[2,3,2,2,1],[3,3,2,5,1]],[[1,4,2,0,1],[2,3,1,2,1],[3,3,1,5,1],[3,6,4,0,1]],[[0,1,1,2,1],[1,1,1,5,1],[1,4,4,0,1],[2,3,2,2,1]]]},
+  ],
+  aug:[
+    {id:"C", tonic:"C", bars:[[[1,3,4,0,0],[2,2,2,2,0],[3,1,1,4,1],[3,5,4,0,0]],[[0,0,0,2,0],[0,4,4,4,1],[1,3,2,0,0],[2,2,1,2,0]],[[0,4,4,4,1],[1,3,2,0,0],[2,2,1,2,0],[3,1,1,4,1]]]},
+    {id:"F", tonic:"F", bars:[[[0,1,1,3,0],[1,0,0,5,0],[1,4,4,0,1],[2,3,2,3,0]],[[1,0,0,5,0],[1,4,4,0,1],[2,3,2,3,0],[3,2,1,5,0]],[[1,4,4,0,1],[2,3,2,3,0],[3,2,1,5,0],[3,6,4,0,1]]]},
+    {id:"Bb", tonic:"Bb", bars:[[[1,1,1,6,-1],[2,0,0,1,0],[2,4,4,3,1],[3,3,2,6,-1]],[[2,0,0,1,0],[2,4,4,3,1],[3,3,2,6,-1],[3,7,1,1,0]],[[0,2,2,3,1],[1,1,1,6,-1],[2,0,0,1,0],[2,4,4,3,1]]]},
+    {id:"Eb", tonic:"Eb", bars:[[[2,1,1,2,-1],[3,0,0,4,0],[3,4,4,6,0],[3,8,2,2,-1]],[[0,3,4,4,0],[1,2,2,6,0],[2,1,1,2,-1],[3,0,0,4,0]],[[1,2,2,6,0],[2,1,1,2,-1],[3,0,0,4,0],[3,4,4,6,0]]]},
+    {id:"Ab", tonic:"Ab", bars:[[[0,4,4,5,-1],[1,3,2,0,0],[2,2,1,2,0],[3,1,1,5,-1]],[[1,3,4,0,0],[2,2,2,2,0],[3,1,1,5,-1],[3,5,4,0,0]],[[0,0,0,2,0],[0,4,4,5,-1],[1,3,2,0,0],[2,2,1,2,0]]]},
+    {id:"Db", tonic:"Db", bars:[[[1,4,4,1,-1],[2,3,2,3,0],[3,2,1,5,0],[3,6,4,1,-1]],[[0,1,1,3,0],[1,0,0,5,0],[1,4,4,1,-1],[2,3,2,3,0]],[[1,0,0,5,0],[1,4,4,1,-1],[2,3,2,3,0],[3,2,1,5,0]]]},
+    {id:"Gb", tonic:"Gb", bars:[[[0,2,2,4,-1],[1,1,1,6,-1],[2,0,0,1,0],[2,4,4,4,-1]],[[1,1,1,6,-1],[2,0,0,1,0],[2,4,4,4,-1],[3,3,2,6,-1]],[[2,0,0,1,0],[2,4,4,4,-1],[3,3,2,6,-1],[3,7,1,1,0]]]},
+    {id:"Cb", tonic:"Cb", bars:[[[1,2,2,0,-1],[2,1,1,2,-1],[3,0,0,4,0],[3,4,4,0,-1]],[[2,1,1,2,-1],[3,0,0,4,0],[3,4,4,0,-1],[3,8,2,2,-1]],[[0,3,4,4,0],[1,2,2,0,-1],[2,1,1,2,-1],[3,0,0,4,0]]]},
+    {id:"G", tonic:"G", bars:[[[0,3,2,4,0],[1,2,1,6,0],[2,1,1,1,1],[3,0,0,4,0]],[[1,2,1,6,0],[2,1,1,1,1],[3,0,0,4,0],[3,4,4,6,0]],[[2,1,1,1,1],[3,0,0,4,0],[3,4,4,6,0],[3,8,2,1,1]]]},
+    {id:"D", tonic:"D", bars:[[[2,0,0,1,0],[2,4,4,3,1],[3,3,2,5,1],[3,7,1,1,0]],[[0,2,2,3,1],[1,1,1,5,1],[2,0,0,1,0],[2,4,4,3,1]],[[1,1,1,5,1],[2,0,0,1,0],[2,4,4,3,1],[3,3,2,5,1]]]},
+    {id:"A", tonic:"A", bars:[[[1,0,0,5,0],[1,4,4,0,1],[2,3,2,2,1],[3,2,1,5,0]],[[1,4,4,0,1],[2,3,2,2,1],[3,2,1,5,0],[3,6,4,0,1]],[[0,1,1,2,1],[1,0,0,5,0],[1,4,4,0,1],[2,3,2,2,1]]]},
+    {id:"E", tonic:"E", bars:[[[0,0,0,2,0],[0,4,4,4,1],[1,3,2,6,1],[2,2,1,2,0]],[[0,4,4,4,1],[1,3,2,6,1],[2,2,1,2,0],[3,1,1,4,1]],[[1,3,4,6,1],[2,2,2,2,0],[3,1,1,4,1],[3,5,4,6,1]]]},
+    {id:"B", tonic:"B", bars:[[[1,2,2,6,0],[2,1,1,1,1],[3,0,0,3,2],[3,4,4,6,0]],[[2,1,1,1,1],[3,0,0,3,2],[3,4,4,6,0],[3,8,2,1,1]],[[0,3,4,3,2],[1,2,2,6,0],[2,1,1,1,1],[3,0,0,3,2]]]},
+    {id:"Fs", tonic:"F#", bars:[[[0,2,2,3,1],[1,1,1,5,1],[2,0,0,0,2],[2,4,4,3,1]],[[1,1,1,5,1],[2,0,0,0,2],[2,4,4,3,1],[3,3,2,5,1]],[[2,0,0,0,2],[2,4,4,3,1],[3,3,2,5,1],[3,7,1,0,2]]]},
+    {id:"Cs", tonic:"C#", bars:[[[1,4,4,0,1],[2,3,2,2,1],[3,2,1,4,2],[3,6,4,0,1]],[[0,1,1,2,1],[1,0,0,4,2],[1,4,4,0,1],[2,3,2,2,1]],[[1,0,0,4,2],[1,4,4,0,1],[2,3,2,2,1],[3,2,1,4,2]]]},
+  ],
+  dim:[
+    {id:"A", tonic:"A", bars:[[[1,0,0,5,0],[1,3,4,0,0],[2,1,1,2,-1],[3,2,2,5,0]],[[1,3,4,0,0],[2,1,1,2,-1],[3,2,2,5,0],[3,5,4,0,0]],[[2,1,1,2,-1],[3,2,2,5,0],[3,5,4,0,0],[3,8,2,2,-1]]]},
+    {id:"D", tonic:"D", bars:[[[2,0,0,1,0],[2,3,4,3,0],[3,1,1,5,-1],[3,7,1,1,0]],[[0,1,1,3,0],[0,4,4,5,-1],[2,0,0,1,0],[2,3,2,3,0]],[[0,4,4,5,-1],[2,0,0,1,0],[2,3,4,3,0],[3,1,1,5,-1]]]},
+    {id:"G", tonic:"G", bars:[[[0,3,4,4,0],[1,1,1,6,-1],[1,4,4,1,-1],[3,0,0,4,0]],[[1,1,1,6,-1],[1,4,4,1,-1],[3,0,0,4,0],[3,3,4,6,-1]],[[1,4,4,1,-1],[3,0,0,4,0],[3,3,1,6,-1],[3,6,4,1,-1]]]},
+    {id:"C", tonic:"C", bars:[[[1,3,4,0,0],[2,1,1,2,-1],[2,4,4,4,-1],[3,5,4,0,0]],[[2,1,1,2,-1],[2,4,2,4,-1],[3,5,1,0,0],[3,8,2,2,-1]],[[0,2,2,4,-1],[1,3,4,0,0],[2,1,1,2,-1],[2,4,4,4,-1]]]},
+    {id:"F", tonic:"F", bars:[[[0,1,1,3,0],[0,4,4,5,-1],[1,2,1,0,-1],[2,3,2,3,0]],[[0,4,4,5,-1],[1,2,2,0,-1],[2,3,4,3,0],[3,1,1,5,-1]],[[1,2,2,0,-1],[2,3,4,3,0],[3,1,1,5,-1],[3,4,4,0,-1]]]},
+    {id:"Bb", tonic:"Bb", bars:[[[1,1,1,6,-1],[1,4,4,1,-1],[2,2,1,3,-1],[3,3,2,6,-1]],[[1,4,4,1,-1],[2,2,2,3,-1],[3,3,1,6,-1],[3,6,4,1,-1]],[[0,0,0,3,-1],[1,1,1,6,-1],[1,4,4,1,-1],[2,2,1,3,-1]]]},
+    {id:"Eb", tonic:"Eb", bars:[[[2,1,1,2,-1],[2,4,4,4,-1],[3,2,1,6,-2],[3,8,2,2,-1]],[[0,2,2,4,-1],[1,0,0,6,-2],[2,1,1,2,-1],[2,4,4,4,-1]],[[1,0,0,6,-2],[2,1,1,2,-1],[2,4,4,4,-1],[3,2,1,6,-2]]]},
+    {id:"Ab", tonic:"Ab", bars:[[[0,4,4,5,-1],[1,2,1,0,-1],[2,0,0,2,-2],[3,1,1,5,-1]],[[1,2,2,0,-1],[2,0,0,2,-2],[3,1,1,5,-1],[3,4,4,0,-1]],[[2,0,0,2,-2],[3,1,1,5,-1],[3,4,4,0,-1],[3,7,1,2,-2]]]},
+    {id:"E", tonic:"E", bars:[[[0,0,0,2,0],[0,3,4,4,0],[1,1,1,6,-1],[2,2,2,2,0]],[[0,3,4,4,0],[1,1,1,6,-1],[2,2,2,2,0],[3,0,0,4,0]],[[1,1,1,6,-1],[2,2,2,2,0],[3,0,0,4,0],[3,3,4,6,-1]]]},
+    {id:"B", tonic:"B", bars:[[[1,2,1,6,0],[2,0,0,1,0],[2,3,2,3,0],[3,4,4,6,0]],[[2,0,0,1,0],[2,3,2,3,0],[3,4,4,6,0],[3,7,1,1,0]],[[0,1,1,3,0],[1,2,2,6,0],[2,0,0,1,0],[2,3,4,3,0]]]},
+    {id:"Fs", tonic:"F#", bars:[[[0,2,1,3,1],[1,0,0,5,0],[1,3,2,0,0],[2,4,4,3,1]],[[1,0,0,5,0],[1,3,2,0,0],[2,4,4,3,1],[3,2,1,5,0]],[[1,3,2,0,0],[2,4,4,3,1],[3,2,1,5,0],[3,5,4,0,0]]]},
+    {id:"Cs", tonic:"C#", bars:[[[1,4,4,0,1],[2,2,1,2,0],[3,0,0,4,0],[3,6,4,0,1]],[[0,0,0,2,0],[0,3,2,4,0],[1,4,4,0,1],[2,2,1,2,0]],[[0,3,2,4,0],[1,4,4,0,1],[2,2,1,2,0],[3,0,0,4,0]]]},
+    {id:"Gs", tonic:"G#", bars:[[[0,4,4,4,1],[1,2,1,6,0],[2,0,0,1,0],[3,1,1,4,1]],[[1,2,2,6,0],[2,0,0,1,0],[3,1,1,4,1],[3,4,4,6,0]],[[2,0,0,1,0],[3,1,1,4,1],[3,4,4,6,0],[3,7,1,1,0]]]},
+    {id:"Ds", tonic:"D#", bars:[[[2,1,1,1,1],[2,4,4,3,1],[3,2,1,5,0],[3,8,2,1,1]],[[0,2,2,3,1],[1,0,0,5,0],[2,1,1,1,1],[2,4,4,3,1]],[[1,0,0,5,0],[2,1,1,1,1],[2,4,4,3,1],[3,2,1,5,0]]]},
+    {id:"As", tonic:"A#", bars:[[[1,1,1,5,1],[1,4,4,0,1],[2,2,1,2,0],[3,3,2,5,1]],[[1,4,4,0,1],[2,2,1,2,0],[3,3,2,5,1],[3,6,4,0,1]],[[0,0,0,2,0],[1,1,1,5,1],[1,4,4,0,1],[2,2,1,2,0]]]},
+  ],
+  sus4:[
+    {id:"C", tonic:"C", bars:[[[1,3,1,0,0],[2,3,1,3,0],[3,0,0,4,0],[3,5,4,0,0]],[[0,1,1,3,0],[0,3,4,4,0],[1,3,4,0,0],[2,3,4,3,0]],[[0,3,4,4,0],[1,3,4,0,0],[2,3,4,3,0],[3,0,0,4,0]]]},
+    {id:"F", tonic:"F", bars:[[[0,1,1,3,0],[1,1,1,6,-1],[1,3,4,0,0],[2,3,4,3,0]],[[1,1,1,6,-1],[1,3,4,0,0],[2,3,4,3,0],[3,3,4,6,-1]],[[1,3,1,0,0],[2,3,1,3,0],[3,3,1,6,-1],[3,5,4,0,0]]]},
+    {id:"Bb", tonic:"Bb", bars:[[[1,1,1,6,-1],[2,1,1,2,-1],[2,3,4,3,0],[3,3,4,6,-1]],[[2,1,1,2,-1],[2,3,4,3,0],[3,3,4,6,-1],[3,8,2,2,-1]],[[0,1,1,3,0],[1,1,1,6,-1],[2,1,1,2,-1],[2,3,4,3,0]]]},
+    {id:"Eb", tonic:"Eb", bars:[[[2,1,1,2,-1],[3,1,1,5,-1],[3,3,4,6,-1],[3,8,2,2,-1]],[[0,4,4,5,-1],[1,1,1,6,-1],[2,1,1,2,-1],[3,1,1,5,-1]],[[1,1,1,6,-1],[2,1,1,2,-1],[3,1,1,5,-1],[3,3,4,6,-1]]]},
+    {id:"Ab", tonic:"Ab", bars:[[[0,4,4,5,-1],[1,4,4,1,-1],[2,1,1,2,-1],[3,1,1,5,-1]],[[1,4,4,1,-1],[2,1,1,2,-1],[3,1,1,5,-1],[3,6,4,1,-1]],[[2,1,1,2,-1],[3,1,1,5,-1],[3,6,1,1,-1],[3,8,4,2,-1]]]},
+    {id:"Db", tonic:"Db", bars:[[[1,4,4,1,-1],[2,4,4,4,-1],[3,1,1,5,-1],[3,6,4,1,-1]],[[0,2,1,4,-1],[0,4,4,5,-1],[1,4,4,1,-1],[2,4,4,4,-1]],[[0,4,4,5,-1],[1,4,4,1,-1],[2,4,4,4,-1],[3,1,1,5,-1]]]},
+    {id:"Gb", tonic:"Gb", bars:[[[0,2,1,4,-1],[1,2,1,0,-1],[1,4,4,1,-1],[2,4,4,4,-1]],[[1,2,1,0,-1],[1,4,4,1,-1],[2,4,4,4,-1],[3,4,4,0,-1]],[[1,4,1,1,-1],[2,4,1,4,-1],[3,4,1,0,-1],[3,6,4,1,-1]]]},
+    {id:"Cb", tonic:"Cb", bars:[[[1,2,1,0,-1],[2,2,1,3,-1],[2,4,4,4,-1],[3,4,4,0,-1]],[[0,0,0,3,-1],[0,2,1,4,-1],[1,2,1,0,-1],[2,2,1,3,-1]],[[0,2,1,4,-1],[1,2,1,0,-1],[2,2,1,3,-1],[2,4,4,4,-1]]]},
+    {id:"G", tonic:"G", bars:[[[0,3,4,4,0],[1,3,4,0,0],[2,0,0,1,0],[3,0,0,4,0]],[[1,3,4,0,0],[2,0,0,1,0],[3,0,0,4,0],[3,5,4,0,0]],[[2,0,0,1,0],[3,0,0,4,0],[3,5,1,0,0],[3,7,4,1,0]]]},
+    {id:"D", tonic:"D", bars:[[[2,0,0,1,0],[3,0,0,4,0],[3,2,2,5,0],[3,7,1,1,0]],[[0,3,4,4,0],[1,0,0,5,0],[2,0,0,1,0],[3,0,0,4,0]],[[1,0,0,5,0],[2,0,0,1,0],[3,0,0,4,0],[3,2,2,5,0]]]},
+    {id:"A", tonic:"A", bars:[[[1,0,0,5,0],[2,0,0,1,0],[2,2,2,2,0],[3,2,2,5,0]],[[2,0,0,1,0],[2,2,2,2,0],[3,2,2,5,0],[3,7,1,1,0]],[[0,0,0,2,0],[1,0,0,5,0],[2,0,0,1,0],[2,2,2,2,0]]]},
+    {id:"E", tonic:"E", bars:[[[0,0,0,2,0],[1,0,0,5,0],[1,2,2,6,0],[2,2,2,2,0]],[[1,0,0,5,0],[1,2,2,6,0],[2,2,2,2,0],[3,2,2,5,0]],[[1,2,1,6,0],[2,2,1,2,0],[3,2,1,5,0],[3,4,4,6,0]]]},
+    {id:"B", tonic:"B", bars:[[[1,2,1,6,0],[2,2,1,2,0],[2,4,4,3,1],[3,4,4,6,0]],[[0,0,0,2,0],[0,2,1,3,1],[1,2,1,6,0],[2,2,1,2,0]],[[0,2,1,3,1],[1,2,1,6,0],[2,2,1,2,0],[2,4,4,3,1]]]},
+    {id:"Fs", tonic:"F#", bars:[[[0,2,1,3,1],[1,2,1,6,0],[1,4,4,0,1],[2,4,4,3,1]],[[1,2,1,6,0],[1,4,4,0,1],[2,4,4,3,1],[3,4,4,6,0]],[[1,4,1,0,1],[2,4,1,3,1],[3,4,1,6,0],[3,6,4,0,1]]]},
+    {id:"Cs", tonic:"C#", bars:[[[1,4,1,0,1],[2,4,1,3,1],[3,1,1,4,1],[3,6,4,0,1]],[[0,2,1,3,1],[0,4,4,4,1],[1,4,4,0,1],[2,4,4,3,1]],[[0,4,4,4,1],[1,4,4,0,1],[2,4,4,3,1],[3,1,1,4,1]]]},
+  ],
+};
+// [id, label, the key signature used in the score (major key of the root, or minor)]
+const TRI_TYPES = [['maj', 'Major', 'major'], ['min', 'Minor', 'minor'], ['aug', 'Augmented', 'major'], ['dim', 'Diminished', 'minor'], ['sus4', 'Sus4', 'major']];
 const ARP_INV = [['root', 'Root'], [1, '1st inversion'], [2, '2nd inversion'], ['all', 'All three']];
-// The chosen key and inversion as a scale object (the major key's notes and signature, the chosen notes in
-// order), so the Scales screen, staff and fingerboard work unchanged. arp = the notes in groups of 4.
+const triType = () => TRI_TYPES.find(t => t[0] === settings.triType) || TRI_TYPES[0];
+// The chosen triad and inversion as a scale object (the score's key signature, the chosen notes in order, spelled
+// as in the score), so the Scales screen, staff and fingerboard work unchanged. arp = the notes in groups of 4.
 function arpScale(){
-  const a = ARPEGGIOS.find(x => x.id === settings.arpKey) || ARPEGGIOS[0];
+  const t = triType(), list = TRIADS[t[0]], a = list.find(x => x.id === settings.arpKey) || list[0];
   const inv = settings.arpInv === 'all' ? [0, 1, 2] : [settings.arpInv === 'root' ? 0 : Number(settings.arpInv)];
-  return {id:'arp-' + a.id, tonic:a.tonic, mode:'major', arp:true, pos:inv.flatMap(i => a.bars[i])};
+  return {id:'tri-' + t[0] + '-' + a.id, tonic:a.tonic, mode:t[2], arp:true, triLabel:t[1],
+    pos:inv.flatMap(i => a.bars[i]).map(([st, n, f, l, acc]) => [st, n, f, 0, l, acc])};
 }
 
 /* ---------- chord pads (Paul Del Nero, "Playing the Changes") ---------- */
@@ -1159,7 +1234,8 @@ function info(sc){
   const sharps = notes.filter(n => n.acc > 0).map(n => LETTERS[n.l]), flats = notes.filter(n => n.acc < 0).map(n => LETTERS[n.l]);
   const sig = sharps.length ? [...'FCGDAEB'].filter(c => sharps.includes(c)).map(c => ({acc:1, dn:SHARP_DN[c]}))
                             : [...'BEADGCF'].filter(c => flats.includes(c)).map(c => ({acc:-1, dn:FLAT_DN[c]}));
-  const positions = sc.pos.map(([s, n, f, sh]) => ({s, n, f, shift:!!sh, midi:STRINGS[s].midi + n}));
+  const positions = sc.pos.map(([s, n, f, sh, l, acc]) => { const midi = STRINGS[s].midi + n;   // l, acc: a spelling of its own (triads)
+    return {s, n, f, shift:!!sh, midi, ...(l != null ? {sp:{l, acc, pc:mod12(LETTER_PC[l] + acc), midi}} : {})}; });
   const v = {notes, sig, tonicPc:t.pc, positions, flatKey:flats.length > 0, minor:sc.mode === 'minor'};
   infoCache.set(k, v);
   return v;
@@ -1641,7 +1717,7 @@ function tickAlong(a){
       const p = ps[i];
       if(p){
         playAt(p.midi, when, 1, p.s, 60 / settings.bpm * 0.96); // arco: bow until the next note
-        seqTimers.push(setTimeout(() => { if(along !== a) return; explore.cur = {s:p.s, n:p.n, midi:p.midi, f:p.f, shift:p.shift}; flash = {s:p.s, n:p.n, id:Date.now()}; renderBoard(); updateExploreStaff(); }, Math.max(0, (when - ctx.currentTime) * 1000)));
+        seqTimers.push(setTimeout(() => { if(along !== a) return; explore.cur = {s:p.s, n:p.n, midi:p.midi, f:p.f, shift:p.shift, sp:p.sp}; flash = {s:p.s, n:p.n, id:Date.now()}; renderBoard(); updateExploreStaff(); }, Math.max(0, (when - ctx.currentTime) * 1000)));
       }
     }
     a.next += 60 / settings.bpm; a.i++;
@@ -1680,7 +1756,7 @@ function updateExploreStaff(){
   const box = $('#exStaff'), f = focus(); if(!box || !f) return;
   const cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
   const staff = !shows('staff') ? '' : settings.mode === 'chords' ? (ci => scaleStaffSVG(ci.sc, cur, ci.arp))(chordInfo()) : scaleStaffSVG(f, cur);
-  box.innerHTML = staff + `<div class="note-name">${cur != null ? nameMidi(cur) : ''}</div><div class="where">${cur != null ? whereText(explore.cur, fingering()) : ''}</div>`;
+  box.innerHTML = staff + `<div class="note-name">${cur != null ? (explore.cur.sp ? noteName(explore.cur.sp) : nameMidi(cur)) : ''}</div><div class="where">${cur != null ? whereText(explore.cur, fingering()) : ''}</div>`;
 }
 // Up and down, with the top note played twice (owner, 2026-12-05): 8 notes up, then the top note
 // again and down to the key note = 16 notes, 4 bars of 4/4
@@ -1696,7 +1772,10 @@ function scaleSeq(sc){
 /* ---------- rendering: staff ---------- */
 // Flats and sharps are drawn as shapes, centred on the staff line/space at y,
 // so they sit in the same place on every device (font glyphs differ on iPhone).
+const naturalShape = (x, y, s = 1) => `<path class="staff-stroke" stroke-width="${1.3 * s}" d="M${x - 3 * s} ${y - 10 * s} V${y + 5 * s} M${x + 3 * s} ${y - 5 * s} V${y + 10 * s}"/>`
+  + `<path class="staff-stroke" stroke-width="${2.6 * s}" d="M${x - 3 * s} ${y - 1 * s} L${x + 3 * s} ${y - 4 * s} M${x - 3 * s} ${y + 5 * s} L${x + 3 * s} ${y + 2 * s}"/>`;
 function accShape(acc, x, y, s = 1){
+  if(acc === 2) return `<path class="staff-stroke" stroke-width="${2.4 * s}" stroke-linecap="round" d="M${x - 4 * s} ${y - 4 * s} L${x + 4 * s} ${y + 4 * s} M${x + 4 * s} ${y - 4 * s} L${x - 4 * s} ${y + 4 * s}"/>`;   // double sharp
   const one = a => a < 0
     ? `<path class="staff-stroke" stroke-width="${1.5 * s}" stroke-linecap="round" d="M${x - 3 * s} ${y - 13 * s} V${y + 4.5 * s} C${x + 1 * s} ${y + 3 * s} ${x + 6 * s} ${y - 0.5 * s} ${x + 5 * s} ${y - 3.5 * s} C${x + 4 * s} ${y - 6.5 * s} ${x} ${y - 5 * s} ${x - 3 * s} ${y - 2 * s}"/>`
     : `<path class="staff-stroke" stroke-width="${1.3 * s}" d="M${x - 2.2 * s} ${y - 9 * s} V${y + 10 * s} M${x + 2.2 * s} ${y - 10 * s} V${y + 9 * s}"/>`
@@ -1746,7 +1825,8 @@ function scaleStaffSVG(sc, cur, list){
     if(sc.arp && i && i % 4 === 0) out.push(`<line class="staff-line" x1="${x - dx / 2}" x2="${x - dx / 2}" y1="${yOf(26)}" y2="${yOf(18)}"/>`);
     const on = cur != null && cur === p.midi;
     ledgers(out, x, dn, yOf, 12);
-    const acc = sp.acc !== 0 ? accShape(sp.acc, x - 17, y, 0.85) : ''; // flats/sharps next to the note, as in class
+    const acc = sp.acc !== 0 ? accShape(sp.acc, x - 17, y, 0.85)        // flats/sharps next to the note, as in class
+      : info(sc).notes.some(k => k.l === sp.l && k.acc !== 0) ? naturalShape(x - 17, y, 0.85) : '';   // a natural against the key (triads)
     out.push(`<g class="snote" data-s="${p.s}" data-n="${p.n}"><rect x="${x - Math.max(dx, 24) / 2}" y="0" width="${Math.max(dx, 24)}" height="${H}" fill="transparent"/>${acc}`
       + `<ellipse class="${on ? 'staff-on' : 'staff-stroke'}" stroke-width="2.4" cx="${x}" cy="${y}" rx="7.2" ry="5" transform="rotate(-20 ${x} ${y})"/>`
       + `<text class="staff-fing${on ? ' on' : ''}" x="${x}" y="${H - 8}">${p.shift ? '–' : ''}${p.f}</text></g>`);
@@ -1765,7 +1845,7 @@ function yOfN(n){
 }
 function boardDots(){
   const dots = [], mode = settings.mode, fing = fingering(), sc0 = focus();
-  const label = p => nameMidi(p.midi);
+  const label = p => p.sp ? noteName(p.sp) : nameMidi(p.midi);
   const isTonic = p => { const sc = scaleFor(p.midi); return mod12(p.midi) === info(sc).tonicPc; };
   const keyDot = p => dots.push({...p, kind: isTonic(p) ? 'tonic' : 'key', label:label(p), finger:fing[p.s + ':' + p.n]});
   if(mode === 'chords' && PADS.mode !== 'off'){
@@ -1785,7 +1865,7 @@ function boardDots(){
   }
   if(mode === 'explore' || mode === 'play' || mode === 'arp'){
     activePositions().forEach(keyDot);
-    if(explore.cur){ const m = STRINGS[explore.cur.s].midi + explore.cur.n; dots.push({...explore.cur, midi:m, kind:'target', ring:true, label:label({midi:m}), finger:explore.cur.f != null && explore.cur.f !== '' ? (explore.cur.shift ? '–' : '') + explore.cur.f : fing[explore.cur.s + ':' + explore.cur.n]}); }
+    if(explore.cur){ const m = STRINGS[explore.cur.s].midi + explore.cur.n; dots.push({...explore.cur, midi:m, kind:'target', ring:true, label:label(explore.cur.sp ? explore.cur : {midi:m}), finger:explore.cur.f != null && explore.cur.f !== '' ? (explore.cur.shift ? '–' : '') + explore.cur.f : fing[explore.cur.s + ':' + explore.cur.n]}); }
     return dots;
   }
   if(q.target != null){
@@ -1871,10 +1951,10 @@ function renderPrompt(){
   if(mode === 'explore' || mode === 'arp'){
     const f = focus(), cur = explore.cur ? STRINGS[explore.cur.s].midi + explore.cur.n : null;
     staff = shows('staff') ? scaleStaffSVG(f, cur) : ''; wide = true;
-    nameLine = cur != null ? nameMidi(cur) : '';
+    nameLine = cur != null ? (explore.cur.sp ? noteName(explore.cur.sp) : nameMidi(cur)) : '';
     where = cur != null ? whereText(explore.cur, fingering()) : 'Choose the tempo and press Play.';
     // One compact row (owner, 2026-12-08: "the metronome doesn't need to be so big")
-    controls = (mode === 'arp' ? `<div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
+    controls = (mode === 'arp' ? `<div class="types" role="group" aria-label="Triad">${TRI_TYPES.map(([v, t]) => `<button class="pill" data-act="ttype" data-v="${v}" aria-pressed="${triType()[0] === v}">${t}</button>`).join('')}</div><div class="types inv" role="group" aria-label="Inversion">${ARP_INV.map(([v, t]) => `<button class="pill" data-act="inv" data-v="${v}" aria-pressed="${String(settings.arpInv) === String(v)}">${t}</button>`).join('')}</div>` : '') + `<div class="transport">
         ${along ? orb('stop', ICON_STOP, '', ' aria-label="Stop"') : orb('along', ICON_PLAY, '', ' aria-label="Play"')}
         <div class="tempo">
           <button class="tbtn" data-act="slower" aria-label="Slower">−</button>
@@ -1983,7 +2063,7 @@ function renderKeyBar(){
   const btn = $('#keyBtn'), mode = settings.mode;
   btn.hidden = mode === 'photo';
   if(mode === 'arp'){
-    btn.innerHTML = `<span class="kb-txt"><span class="label">Key</span><span class="kb-val">${keyName(focus())}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
+    btn.innerHTML = `<span class="kb-txt"><span class="label">Triad</span><span class="kb-val">${noteName(parse(focus().tonic))} ${triType()[1].toLowerCase()}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
   } else if(mode === 'chords'){
     const sc = focus();
     btn.innerHTML = `<span class="kb-txt"><span class="label">Chord root</span><span class="kb-val">${noteName(parse(sc.tonic))}</span></span><span class="kb-change">Change ${ICON_CHEV}</span>`;
@@ -2002,11 +2082,12 @@ let sheetKind = 'major';
 const KEY_ROWS = {major:{split:'G', rows:['Flat keys', 'Sharp keys']}, minor:{split:'Dm', rows:['Sharp keys', 'Flat keys']}};
 function renderKeySheet(){
   const chords = settings.mode === 'chords';
-  $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : settings.mode === 'arp' ? 'Choose a key' : 'Choose a scale';
-  if(settings.mode === 'arp'){                       // the 15 major keys, in the score's order
-    const cut = ARPEGGIOS.findIndex(a => a.id === 'G'), btn = a => `<button class="key" data-arp="${a.id}" aria-pressed="${settings.arpKey === a.id}">${noteName(parse(a.tonic))}<small>major</small></button>`;
-    $('#keyGrid').innerHTML = `<p class="label">Flat keys</p><div class="keys">${ARPEGGIOS.slice(0, cut).map(btn).join('')}</div>`
-      + `<p class="label" style="margin-top:14px">Sharp keys</p><div class="keys">${ARPEGGIOS.slice(cut).map(btn).join('')}</div>`;
+  $('#keySheetTitle').textContent = chords ? 'Choose the chord root' : settings.mode === 'arp' ? 'Choose the root' : 'Choose a scale';
+  if(settings.mode === 'arp'){                       // the type's 15 roots, in the score's order
+    const t = triType(), list = TRIADS[t[0]], cut = list.findIndex(a => a.id === (t[2] === 'minor' ? 'E' : 'G'));
+    const btn = a => `<button class="key" data-arp="${a.id}" aria-pressed="${arpScale().tonic === a.tonic}">${noteName(parse(a.tonic))}<small>${t[1].toLowerCase()}</small></button>`;
+    $('#keyGrid').innerHTML = `<p class="label">Flat keys</p><div class="keys">${list.slice(0, cut).map(btn).join('')}</div>`
+      + `<p class="label" style="margin-top:14px">Sharp keys</p><div class="keys">${list.slice(cut).map(btn).join('')}</div>`;
     return;
   }
   if(chords){
@@ -3337,6 +3418,8 @@ $('#prompt').addEventListener('click', e => {
   else if(act === 'stop') stopAlong();
   else if(act === 'metro'){ settings.metro = !settings.metro; saveSettings(); renderPrompt(); }
   else if(act === 'spad'){ settings.scalePad = b.dataset.v || false; padMsg = ''; saveSettings(); if(along) startAlong(); else renderPrompt(); }
+  else if(act === 'ttype'){ const pc = parse(arpScale().tonic).pc, list = TRIADS[b.dataset.v] || TRIADS.maj;   // the same root when the type has it
+    settings.triType = b.dataset.v; settings.arpKey = (list.find(a => parse(a.tonic).pc === pc) || list[0]).id; saveSettings(); resetQuestion(); }
   else if(act === 'inv'){ const v = b.dataset.v; settings.arpInv = v === 'all' || v === 'root' ? v : Number(v); saveSettings(); resetQuestion(); }
   else if(act === 'loop'){ settings.loop = !settings.loop; saveSettings(); renderPrompt(); }
   else if(act === 'ctype'){ settings.chord = b.dataset.type; saveSettings(); stopPad(); stopSequence(); stopAll(); explore.cur = null; render(); }
@@ -3408,7 +3491,8 @@ bindCheck('#setAuto', 'auto', () => { if(!settings.auto) clearTimeout(autoTimer)
 
 if(!library.some(x => x.id === settings.sel)) settings.sel = library[0].id;
 if(!CHORD_ROOTS.includes(settings.chordRoot)) settings.chordRoot = 'F';
-if(!ARPEGGIOS.some(a => a.id === settings.arpKey)) settings.arpKey = 'C';
+if(!TRI_TYPES.some(t => t[0] === settings.triType)) settings.triType = 'maj';
+if(!TRIADS[settings.triType].some(a => a.id === settings.arpKey)) settings.arpKey = TRIADS[settings.triType][0].id;
 if(!ARP_INV.some(([v]) => v === settings.arpInv)) settings.arpInv = 'all';
 if(settings.mode === 'chords' && PADS.mode === 'off') settings.mode = 'explore';
 if(settings.mode === 'photo' && OMR_CFG.mode === 'off') settings.mode = 'explore';
