@@ -301,6 +301,10 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .pview .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
 .pscore{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 4px}
 .pscore svg{display:block;width:100%;height:auto;overflow:visible}
+/* the score as a white page, black notes (owner, 2026-12-30: like MuseScore) */
+.pscore{background:#fbfaf7;border-color:#e4e1da;color-scheme:light;overflow-x:auto}
+.pscore .staff-line{stroke:#1b1b1f}.pscore .staff-ink,.pscore .pmeter,.pscore .ptrip{fill:#1b1b1f}.pscore .staff-stroke{stroke:#1b1b1f}
+.pscore .staff-on{fill:#d9622b;stroke:#d9622b}.pscore .psel{fill:rgba(217,98,43,.18)}.pscore .pchord{fill:#b4501f}
 .pedit{position:sticky;bottom:0;z-index:2;background:var(--bg, #0b0b0d)}
 .pedit:not(:empty){padding:8px 0;border-top:1px solid var(--line)}
 .pon .staff-ink,.pon ellipse{fill:var(--accent)}
@@ -2264,7 +2268,7 @@ function ledgerLines(x, rel){
   for(let r = 10; r <= rel; r += 2) o += `<line class="staff-line" x1="${x - 10}" x2="${x + 10}" y1="${PY(r)}" y2="${PY(r)}"/>`;
   return o;
 }
-function noteShape(x, rel, name, dots, on, small, ghost){
+function noteShape(x, rel, name, dots, on, small, ghost, beam){   // beam: {up, tip} (the stem ends at the beam, no flags)
   const y = PY(rel), s = small ? 0.65 : 1, ink = on ? 'staff-on' : 'staff-ink', stroke = on ? 'staff-on' : 'staff-stroke';
   const whole = ['whole', 'double_whole', 'quadruple_whole'].includes(name), open = whole || name === 'half';
   let o = ledgerLines(x, rel);
@@ -2273,9 +2277,9 @@ function noteShape(x, rel, name, dots, on, small, ghost){
     ? `<ellipse class="${stroke}" style="fill:none" stroke-width="${whole ? 2.4 : 2}" cx="${x}" cy="${y}" rx="${(whole ? 7.2 : 6.4) * s}" ry="${(whole ? 5 : 4.6) * s}" transform="rotate(-20 ${x} ${y})"/>`
     : `<ellipse class="${ink}" cx="${x}" cy="${y}" rx="${6.4 * s}" ry="${4.6 * s}" transform="rotate(-20 ${x} ${y})"/>`;
   if(!whole){
-    const up = rel < 4, sx = x + (up ? 5.7 : -5.7) * s, ty = y + (up ? -34 : 34) * s;
+    const up = beam ? beam.up : rel < 4, sx = x + (up ? 5.7 : -5.7) * s, ty = beam ? beam.tip : y + (up ? -34 : 34) * s;
     o += `<line class="staff-line" stroke-width="1.4" x1="${sx}" x2="${sx}" y1="${y}" y2="${ty}"/>`;
-    for(let f = 0; f < (FLAGS[name] || 0); f++){
+    if(!beam) for(let f = 0; f < (FLAGS[name] || 0); f++){
       const fy = ty + (up ? 1 : -1) * f * 7 * s, d = up ? 1 : -1;
       o += `<path class="staff-ink" d="M${sx} ${fy} c${1 * s} ${6 * d * s} ${9 * s} ${8 * d * s} ${8 * s} ${17 * d * s} c${-0.5 * s} ${-6 * d * s} ${-4 * s} ${-9 * d * s} ${-8 * s} ${-11 * d * s} Z"/>`;
     }
@@ -2342,7 +2346,7 @@ function penDraw(d, t, x, k){                      // k: the token's id (its ind
     const cur = d.state.has(pos) ? d.state.get(pos) : keyAlter(d.fifths, m[1]);
     let o = '';
     if(a !== cur && !(d.tied && d.last && d.last.pos === pos)){ o += anyAcc(a, x - (a === -2 ? 13 : 16), PY(rel)); d.state.set(pos, a); }
-    o += noteShape(x, rel, m[4], m[5].length, on, grace, d.ghost); d.ghost = false;
+    o += noteShape(x, rel, m[4], m[5].length, on, grace, d.ghost, d.beam && d.beam.get(k)); d.ghost = false;
     if(m[6]) o += `<path class="staff-stroke" stroke-width="1.6" d="M${x - 7} ${PY(Math.max(10, rel + 3))} a7 7 0 0 1 14 0"/><circle class="staff-ink" cx="${x}" cy="${PY(Math.max(10, rel + 3)) - 2}" r="1.6"/>`;
     if(d.tied && d.last) d.ties.push(d.last.sys === d.sys ? tieArc(d.last.x, d.last.rel, x, rel) : tieArc(Math.max(0, x - 34), rel, x, rel));
     d.tied = false;
@@ -2424,7 +2428,9 @@ function itemWidth(it, fifths){
   else if(REST_RE.test(t)) w += 6 * (REST_RE.exec(t)[2].length);
   return w;
 }
-function scoreLayout(W, repeatBreak = false){
+function scoreLayout(W, repeatBreak = false, keepLines = false){
+  // keepLines (owner, 2026-12-30: "as many bars in a line as the photo or the PDF"): one line of the score for each
+  // line of the photo, never cut for width (the screen draws them all at one size that fits, see scoreSVGs)
   // systems of whole bars that fit W; a bar longer than a whole line is cut where it must be. repeatBreak (the
   // PDF, owner 2026-12-06): a new line after every :||
   const bars = scoreBars(), systems = [];
@@ -2442,7 +2448,8 @@ function scoreLayout(W, repeatBreak = false){
     const ws = bar.items.map(it => { const w = itemWidth(it, f); if(it.t.startsWith('keySignature-')) f = KEY_FIFTHS[it.t.slice(13, -1)] ?? 0; return w; });
     width += ws.reduce((a, b) => a + b, 0);
     const piece = items => ({items, len, meter, bi, last:bi === bars.length - 1, nbars:bars.length, bar:null});
-    if(!sys || sys.used + width > W - 4) newSys();
+    const src = bar.items.length ? bar.items[0].li : bar.bar ? bar.bar.li : -1;
+    if(!sys || (keepLines ? src !== sys.src : sys.used + width > W - 4)){ newSys(); sys.src = src; }
     // clef / key / time at the start of a line go into its head (where a reader expects them)
     let k = 0;
     if(!sys.bars.length) while(k < bar.items.length && isChange(bar.items[k].t)){
@@ -2470,10 +2477,49 @@ function scoreLayout(W, repeatBreak = false){
   });
   return systems;
 }
+/* beams (owner, 2026-12-30: "the staves look bad on the phone"): eighths and shorter notes are joined by beams, as
+   in printed music and MuseScore, instead of each having its own flag. A group: the beamable notes of one beat
+   (two beats in 4/4 and 2/2 when all are eighths, a dotted quarter in 6/8, 9/8, 12/8), no rest or longer note between.
+   notes: [{id, cx, rel, name, at (1/16 quarters from the bar's start), brk}] -> {beam: Map(id -> {up, tip}), svg} */
+function beamBar(notes, meter){
+  const span = n => /^(6|9|12)\/8$/.test(meter || '') ? 24 : ['4/4', 'C', '2/2', 'C/'].includes(meter || '4/4') && n.every(x => FLAGS[x.name] === 1) ? 32 : 16;
+  const groups = []; let g = [];
+  const close = () => { if(g.length > 1) groups.push(g); g = []; };
+  notes.forEach(n => {
+    if(n.brk || !FLAGS[n.name]){ close(); return; }
+    if(g.length && Math.floor(n.at / span(g.concat([n]))) !== Math.floor(g[0].at / span(g.concat([n])))) close();
+    g.push(n);
+  });
+  close();
+  const beam = new Map(); let svg = '';
+  groups.forEach(g => {
+    const up = g.reduce((a, n) => a + n.rel, 0) / g.length < 4, sx = n => n.cx + (up ? 5.7 : -5.7);
+    const x0 = sx(g[0]), x1 = sx(g[g.length - 1]);
+    const slope = Math.max(-0.12, Math.min(0.12, (PY(g[g.length - 1].rel) - PY(g[0].rel)) / Math.max(1, x1 - x0))) * 0.6;
+    const need = n => PY(n.rel) + (up ? -31 : 31) - slope * (sx(n) - x0);       // where the beam may be, for each stem
+    const b0 = up ? Math.min(...g.map(need)) : Math.max(...g.map(need)), at = x => b0 + slope * (x - x0);
+    g.forEach(n => beam.set(n.id, {up, tip:at(sx(n))}));
+    const bar = (xa, xb, lvl) => { const o = (up ? 1 : -1) * 8 * lvl, t = up ? 5 : -5;
+      return `<path class="staff-ink" d="M${xa} ${at(xa) + o} L${xb} ${at(xb) + o} L${xb} ${at(xb) + o + t} L${xa} ${at(xa) + o + t} Z"/>`; };
+    svg += bar(x0, x1, 0);
+    for(let lvl = 1; lvl < 4; lvl++) g.forEach((n, i) => {           // sixteenths and shorter: more beams, or a stub
+      if(FLAGS[n.name] <= lvl) return;
+      const nx = g[i + 1];
+      if(nx && FLAGS[nx.name] > lvl){ svg += bar(sx(n), sx(nx), lvl); return; }
+      const pv = g[i - 1];
+      if(!pv || FLAGS[pv.name] <= lvl) svg += i === g.length - 1 ? bar(sx(n) - 8, sx(n), lvl) : bar(sx(n), sx(n) + 8, lvl);
+    });
+  });
+  return {beam, svg};
+}
 // where Play starts and ends (chosen on a note): a line across the staff with a small flag pointing inside
 const rangeMark = (x, dir) => `<g class="prange"><path d="M${x} ${PY(10)} V${PY(-2)}"/><path class="pflag" d="M${x} ${PY(10)} l${9 * dir} 4 l${-9 * dir} 4z"/></g>`;
-function scoreSVGs(W, repeatBreak = false){
-  const systems = scoreLayout(W, repeatBreak), out = [];
+function scoreSVGs(W, repeatBreak = false, keepLines = false){
+  const systems = keepLines ? scoreLayout(1e9, false, true) : scoreLayout(W, repeatBreak), out = [];
+  // the photo's lines: every line drawn as wide as the widest (like a printed page), the page scaled to the screen;
+  // never smaller than 38 % (the score then scrolls sideways)
+  if(keepLines) W = Math.max(W, ...systems.map(s => s.used + 14));
+  const minPx = keepLines ? Math.round(W * 0.38) : 0;
   const playing = omr.play ? `${omr.play.li}-${omr.play.ti}` : null, sel = omr.sel ? `${omr.sel.li}-${omr.sel.ti}` : null;
   const rng = omr.range || {}, rf = rng.from && `${rng.from.li}-${rng.from.ti}`, rt = rng.to && `${rng.to.li}-${rng.to.ti}`;
   const pen = newPen('F4', 0, playing), plan = chordsOn() ? chordPlan() : null, csel = omr.chordSel ? `${omr.chordSel.li}-${omr.chordSel.ti}` : null;
@@ -2505,7 +2551,8 @@ function scoreSVGs(W, repeatBreak = false){
     let lo = 0, hi = 8;                                          // the notes' range, for the height
     const labels = [];                                           // chord names, just above the highest note
     sys.bars.forEach(b => {
-      const x0 = x, eff = effUnits(b.items.map(it => it.t));
+      const x0 = x, eff = effUnits(b.items.map(it => it.t)), draws = [], beamable = [];
+      let at = 0;
       let trip = null;                                           // the triplet being drawn: its notes' places
       const tripEnd = () => { if(trip && trip.xs.length){ const tx = trip.xs.reduce((p, q) => p + q, 0) / trip.xs.length, ty = Math.min(PY(10), trip.top - 8);
         fg.push(`<text class="ptrip" x="${tx}" y="${ty}">3</text>`); hi = Math.max(hi, (84 - ty) / 6 + 3); } trip = null; };
@@ -2517,9 +2564,12 @@ function scoreSVGs(W, repeatBreak = false){
         const m = NOTE_RE.exec(it.t), acc = m && ALTERS[m[2]] !== keyAlter(pen.fifths, m[1]) ? 12 * k : 0;
         let cx = isChange(it.t) ? x + w / 2 : x + Math.min(acc + 11, w / 2 + acc / 2);
         if(m){ const rel = stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef); lo = Math.min(lo, rel - (rel < 4 ? 0 : 6)); hi = Math.max(hi, rel + (rel < 4 ? 6 : 0)); }
-        if(it.t !== 'tie' && it.t !== 'ghost' && it.t !== 'tuplet-3' && !isChord(it.t)){ fg.push(penDraw(pen, it.t, cx, id)); xs.push([it, cx]); }
+        if(it.t !== 'tie' && it.t !== 'ghost' && it.t !== 'tuplet-3' && !isChord(it.t)){ draws.push(() => fg.push(penDraw(pen, it.t, cx, id))); xs.push([it, cx]); }
         if(id === rf) fg.push(rangeMark(cx - 13, 1)); if(id === rt) fg.push(rangeMark(cx + 13, -1));
-        else penDraw(pen, it.t, cx, id);
+        else draws.push(() => penDraw(pen, it.t, cx, id));
+        if(m && !it.t.startsWith('gracenote-')) beamable.push({id, cx, rel:stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef), name:m[4], at});
+        else if(REST_RE.test(it.t) || isChange(it.t) || it.t.startsWith('multirest-')) beamable.push({brk:true});
+        if(eff[ii] != null) at += eff[ii];
         if(trip && eff[ii] != null && eff[ii] !== OMR.units(it.t)){
           trip.xs.push(cx);
           if(m){ const rel = stepsOf(m[1], Number(m[3])) - clefBottom(pen.clef); trip.top = Math.min(trip.top, PY(rel) - (rel < 4 ? 36 : 8)); }
@@ -2529,6 +2579,8 @@ function scoreSVGs(W, repeatBreak = false){
         x += w;
       });
       tripEnd();
+      const bm = beamBar(beamable, b.meter);           // the beams first: they decide the stems
+      pen.beam = bm.beam; draws.forEach(f => f()); pen.beam = null; fg.push(bm.svg);
       if(b.bar){ const rp = b.bar.t === 'barline-repeat' ? 8 : 0; x += 4 * k + rp; const bx = rp ? Math.min(x, W - 4) : x; fg.push(penDraw(pen, b.bar.t, bx, `${b.bar.li}-${b.bar.ti}`)); xs.push([b.bar, bx]); x += 4 * k; }
       else x += 8 * k;
     });
@@ -2552,7 +2604,7 @@ function scoreSVGs(W, repeatBreak = false){
     staff += `<line class="staff-line" stroke-width="1.6" x1="2" x2="2" y1="${PY(8)}" y2="${PY(0)}"/>`;
     const endRepeat = last && sys.bars.length && sys.bars[sys.bars.length - 1].bar && sys.bars[sys.bars.length - 1].bar.t === 'barline-repeat';
     if(last && !endRepeat) staff += `<line class="staff-line" stroke-width="1.6" x1="${W - 8}" x2="${W - 8}" y1="${PY(8)}" y2="${PY(0)}"/><line class="staff-line" stroke-width="4" x1="${W - 3}" x2="${W - 3}" y1="${PY(8)}" y2="${PY(0)}"/>`;
-    out.push(`<svg class="psys" id="psys${si}" viewBox="0 ${top} ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="Line ${si + 1} of the score">${bg.join('')}${staff}${fg.join('')}${pen.ties.join('')}${taps.join('')}</svg>`);
+    out.push(`<svg class="psys" id="psys${si}" viewBox="0 ${top} ${W} ${h}" width="${W}" height="${h}"${minPx ? ` style="min-width:${minPx}px"` : ''} role="img" aria-label="Line ${si + 1} of the score">${bg.join('')}${staff}${fg.join('')}${pen.ties.join('')}${taps.join('')}</svg>`);
     pen.ties = [];
   });
   return out.join('');
@@ -2657,8 +2709,8 @@ let scoreW = 0;
 // (up to 1.6 times), so a computer screen shows the staves big enough to read
 function scoreWidth(){
   const el = $('#prompt .card') || $('#prompt'), cw = Math.round((el ? el.clientWidth : 360) - 34);
-  const zoom = cw >= 600 ? Math.min(1.6, cw / 560) : 1;
-  return Math.max(300, Math.min(960, Math.round(cw / zoom)));
+  const zoom = cw >= 600 ? Math.min(1.6, cw / 560) : 0.76;       // phones: a little smaller, about two bars a line
+  return Math.max(cw >= 600 ? 300 : 380, Math.min(960, Math.round(cw / zoom)));
 }
 function editBarHTML(){
   if(omr.chordSel) return chordBarHTML();
@@ -2701,11 +2753,11 @@ const REPEAT_ICON = '<svg class="durico" viewBox="0 32 24 54" width="18" height=
 const BAR_ICON = '<svg class="durico" viewBox="0 32 12 54" width="9" height="42" aria-hidden="true"><line class="staff-line" stroke-width="2" x1="6" x2="6" y1="36" y2="84"/></svg>';
 function scoreHTML(){
   scoreW = scoreWidth();
-  return `<div class="pscore" id="pscore">${scoreSVGs(scoreW)}</div><div class="pedit" id="pedit">${editBarHTML()}</div>`;
+  return `<div class="pscore" id="pscore">${scoreSVGs(scoreW, false, true)}</div><div class="pedit" id="pedit">${editBarHTML()}</div>`;
 }
 function refreshScore(){
   const el = $('#pscore'); if(!el) return;
-  scoreW = scoreWidth(); el.innerHTML = scoreSVGs(scoreW);
+  scoreW = scoreWidth(); el.innerHTML = scoreSVGs(scoreW, false, true);
   const e = $('#pedit'); if(e) e.innerHTML = editBarHTML();
 }
 function scoreLight(){                                 // the note being played, lit (no new layout)
