@@ -2043,7 +2043,7 @@ function renderAnswers(){
 // added here as new tiles.
 const MODES = [
   {id:'explore', t:'Scales', s:'Major and minor, with the metronome', g:'practice', cls:'g-peach'},
-  {id:'arp', t:'Triads', s:'Major, with their inversions', g:'practice', cls:'g-gold'},
+  {id:'arp', t:'Triads', s:'Major and minor, with their inversions', g:'practice', cls:'g-gold'},
   ...(PADS.mode !== 'off' ? [{id:'chords', t:'Chords', s:'Play along with a chord pad', g:'practice', cls:'g-coral'}] : []),
   ...(OMR_CFG.mode !== 'off' ? [{id:'photo', t:'Photo', s:'Read music from a photo · under development', g:'practice', cls:'g-blue'}] : []),
   {id:'name', t:'Name it', s:'Hear a note, pick its name', g:'ear', cls:'g-lav'},
@@ -2197,7 +2197,51 @@ function spotFor(midi){                           // the lowest spot on the fing
   const c = STRINGS.map((st, s) => ({s, n:midi - st.midi})).filter(x => x.n >= 0 && x.n <= 12).sort((a, b) => a.n - b.n);
   return c[0] || null;
 }
-const photoMaxN = () => Math.max(4, ...omr.lines.flatMap(l => l.tokens.map(t => { const m = NOTE_RE.exec(t), sp = m && spotFor(playable(writtenMidi(m) - 12)); return sp ? sp.n : 0; })));
+const photoMaxN = () => Math.min(19, Math.max(4, ...omr.lines.flatMap(l => l.tokens.map(t => { const m = NOTE_RE.exec(t); if(!m) return 0;
+  const b = bassSounding(writtenMidi(m) - 12); return b > BASS_TOP ? b - STRINGS[3].midi : spotFor(b).n; }))));
+/* The double bass of the Photo tab, played more like a bassist plays (owner, 2026-12-29: "the bass sounds bad").
+   The Iowa recordings stay as they are; what changed is how they are put together:
+   - each note gets a string and a spot as a player would choose them (bassSpots: the least hand movement, lower
+     positions preferred, open strings when they come for free), the same spot the fingerboard shows;
+   - a note sounds for its written length (pizzicato too, before: every note rang ~1.7 s, so 3 to 7 notes
+     sounded at once), then is damped like a lifted finger; a new note on the same string stops it at once;
+   - one bow: an arco note joins the next one without a gap (a 30 ms crossfade), whatever the string;
+   - notes above the G string's octave keep their pitch up to D4 (that recording, retuned) instead of
+     dropping an octave. */
+const BASS_TOP = STRINGS[3].midi + 12;                   // the highest recording: G string, 12 semitones up
+function bassSounding(m){ while(m < STRINGS[0].midi) m += 12; while(m > BASS_TOP + 7) m -= 12; return m; }
+function bassSpots(ms){                                  // sounding pitches (null: no note) -> [{s, n}] (null)
+  const cands = m => m > BASS_TOP ? [{s:3, n:m - STRINGS[3].midi}] : STRINGS.map((st, s) => ({s, n:m - st.midi})).filter(c => c.n >= 0 && c.n <= 12);
+  // dynamic programming over (spot, hand position): moving the hand costs its distance, a higher spot a little,
+  // an open string a little (it does not move the hand), crossing strings a little
+  let states = [{s:-1, n:-1, h:1, cost:0, path:[]}];
+  ms.forEach(m => {
+    if(m == null){ states = states.map(st => ({...st, path:st.path.concat([null])})); return; }
+    const next = new Map();
+    cands(m).forEach(c => states.forEach(st => {
+      const h = c.n === 0 ? st.h : c.n;
+      const cost = st.cost + (c.n === 0 ? 0.25 : Math.abs(c.n - st.h) + 0.08 * c.n) + (st.s < 0 ? 0 : 0.1 * Math.abs(c.s - st.s));
+      const k = c.s + ':' + c.n + ':' + h, old = next.get(k);
+      if(!old || cost < old.cost) next.set(k, {s:c.s, n:c.n, h, cost, path:st.path.concat([{s:c.s, n:c.n}])});
+    }));
+    states = [...next.values()];
+  });
+  return states.reduce((a, b) => b.cost < a.cost ? b : a).path;
+}
+function bassAt(sp, when, vel, len, tau, stop){          // one recording at a spot, retuned above the octave
+  const key = sp.s + ':' + Math.min(sp.n, 12), rate = Math.pow(2, -bank()[key].c / 1200 + Math.max(0, sp.n - 12) / 12);
+  startNote(getSample(key), rate, when, vel, settings.tech === 'arco' ? 0.02 : 0.005, len, tau, stop);
+}
+function bassPlan(evs){                                  // per event: {s, n, end, cut} (end in beats), or null
+  const ms = evs.map(e => e.midi != null && !e.cont && !e.ghost ? bassSounding(e.midi - 12) : null), sps = bassSpots(ms);
+  return sps.map((sp, i) => {
+    if(!sp) return null;
+    const e = evs[i], wEnd = e.t + e.sound, arco = settings.tech === 'arco';
+    const nx = sps.findIndex((o, j) => j > i && o && (arco || o.s === sp.s));      // the next note on its string (arco: any)
+    const nEnd = nx > 0 ? evs[nx].t : Infinity;
+    return {...sp, end:Math.min(wEnd, nEnd), cut:nEnd <= wEnd + 1e-6};
+  });
+}
 const photoLabel = m => NAMES[settings.naming][LETTERS.indexOf(m[1])] + accSym(ALTERS[m[2]]);
 // the Photo tab's sound (owner, 2026-12-06: Pizz / Arco at the top, the instrument in a menu in the tab)
 const PHOTO_INSTR = {bass:'Double bass', piano:'Piano'};     // cello and bassoon tried, not kept (owner, 2026-12-06)
@@ -3286,8 +3330,7 @@ function photoEvents(lis, from = null, to = null){
 }
 function ghostAt(midi, when, inst){                    // a ghost note: the pitch only hinted, short and soft
   if(inst){ instrAt(inst, midi, when, 0.3, 0.09); return; }
-  const {key, rate} = sampleFor(playable(midi - 12));
-  startNote(getSample(key), rate, when, 0.35, 0.005, 0.07, 0.02, 0.06);
+  bassAt(bassSpots([bassSounding(midi - 12)])[0], when, 0.35, 0.07, 0.02, 0.06);
 }
 function photoAt(when, fn){ seqTimers.push(setTimeout(fn, Math.max(0, (when - ctx.currentTime) * 1000))); }
 async function instrLoaded(name){                      // an instrument's recordings, loaded and decoded
@@ -3297,7 +3340,7 @@ async function instrLoaded(name){                      // an instrument's record
 }
 function photoPreview(midi){                           // one note, in the chosen sound (a tapped note)
   const inst = photoInstr();
-  if(!inst){ play(playable(midi - 12), 0, 1, null, 0.8); return; }
+  if(!inst){ if(ensureAudio()) bassAt(bassSpots([bassSounding(midi - 12)])[0], ctx.currentTime + 0.03, 1, 0.8, 0.06, 0.35); return; }
   const g0 = gen;
   loadInstrument(inst, OMR_CFG.sounds[inst]).then(() => { if(gen === g0) instrAt(inst, midi, ctx.currentTime + 0.03, 1, 1.2); }).catch(() => {});
 }
@@ -3338,19 +3381,21 @@ async function playPhoto(lis, all = false, from = null, to = null){
     });
   }
   if(settings.metro) for(let b = 0; b < Math.ceil(total - 1e-6); b++) clickAt(start + b * beat, barStarts.has(b * 16));
-  evs.forEach(e => {
+  const bp = bassPlan(evs);                             // strings, spots and lengths (also what the fingerboard shows)
+  evs.forEach((e, i) => {
     const when = start + e.t * beat;
     if(e.midi != null && !e.cont){
       if(e.ghost) ghostAt(e.midi, when, inst);                            // x head: short and soft
       else if(inst) instrAt(inst, e.midi, when, 1, e.sound * beat * 0.98); // as written
-      else playAt(playable(e.midi - 12), when, 1, null, e.sound * beat * 0.96);
+      else if(bp[i]){ const b = bp[i], arco = settings.tech === 'arco';
+        bassAt(b, when, 1, (b.end - e.t) * beat + (arco && b.cut ? 0.03 : 0), arco ? 0.035 : b.cut ? 0.012 : 0.06, arco ? 0.25 : b.cut ? 0.08 : 0.35); }
     }
     photoAt(when, () => {
       if(omr.play !== p) return;
       const prev = p.li; p.li = e.li; p.ti = e.ti;
       scoreLight();
       if(e.midi != null && !e.cont){
-        const sp = spotFor(playable(e.midi - 12));
+        const sp = bp[i] || (e.midi != null ? spotFor(bassSounding(e.midi - 12)) : null);
         if(sp){ explore.cur = {s:sp.s, n:sp.n, label:e.label}; flash = {s:sp.s, n:sp.n, id:Date.now()}; renderBoard(); }
       }
     });
