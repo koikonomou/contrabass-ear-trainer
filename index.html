@@ -1816,7 +1816,8 @@ function staffSVG(sp, placeholder, sc){
   if(sp){
     const dn = writtenDn(sp), y = yOf(dn);
     ledgers(out, nx, dn, yOf, 15);
-    if(sp.acc !== 0) out.push(accShape(sp.acc, nx - 20, y)); // written next to the note too, as in class
+    const ka = sc ? (info(sc).notes.find(k => k.l === sp.l) || {acc:0}).acc : 0;   // only where it differs from the key signature (owner, 2026-12-31)
+    if(sp.acc !== ka) out.push(sp.acc !== 0 ? accShape(sp.acc, nx - 20, y) : naturalShape(nx - 20, y));
     out.push(`<ellipse class="staff-stroke" stroke-width="2.6" cx="${nx}" cy="${y}" rx="7.6" ry="5.2" transform="rotate(-20 ${nx} ${y})"/>`);
   } else if(placeholder){
     out.push(`<text class="staff-q" x="${nx}" y="${yOf(22) + 12}">?</text>`);
@@ -1845,13 +1846,18 @@ function scaleStaffSVG(sc, cur, list){
       beamSVG += `<path class="staff-ink" d="M${xa} ${at(xa)} L${xb} ${at(xb)} L${xb} ${at(xb) + t} L${xa} ${at(xa) + t} Z"/>`;
     }
   }
+  // accidentals as in printed music (owner, 2026-12-31: "the key signature has them, do not write them on the notes
+  // too"): only where a note differs from the key signature, and once per staff position in a bar
+  const keyAcc = l => (info(sc).notes.find(k => k.l === l) || {acc:0}).acc;
+  let inBar = new Map();
   ps.forEach((p, i) => {
     const sp = p.sp || spellIn(sc, p.midi), dn = writtenDn(sp), x = x0 + i * dx, y = yOf(dn);
+    if(sc.arp && i % 4 === 0) inBar = new Map();
     if(sc.arp && i && i % 4 === 0) out.push(`<line class="staff-line" x1="${x - dx / 2}" x2="${x - dx / 2}" y1="${yOf(26)}" y2="${yOf(18)}"/>`);
     const on = cur != null && cur === p.midi;
     ledgers(out, x, dn, yOf, 12);
-    const acc = sp.acc !== 0 ? accShape(sp.acc, x - 17, y, 0.85)        // flats/sharps next to the note, as in class
-      : info(sc).notes.some(k => k.l === sp.l && k.acc !== 0) ? naturalShape(x - 17, y, 0.85) : '';   // a natural against the key (triads)
+    const was = inBar.has(dn) ? inBar.get(dn) : keyAcc(sp.l); inBar.set(dn, sp.acc);
+    const acc = sp.acc === was ? '' : sp.acc !== 0 ? accShape(sp.acc, x - 17, y, 0.85) : naturalShape(x - 17, y, 0.85);
     out.push(`<g class="snote" data-s="${p.s}" data-n="${p.n}"><rect x="${x - Math.max(dx, 24) / 2}" y="0" width="${Math.max(dx, 24)}" height="${H}" fill="transparent"/>${acc}`
       // as in the teacher's scores and MIDI files (owner, 2026-12-31): triads in quarters, scales in eighths, beamed by 4
       + `<ellipse class="${on ? 'staff-on' : 'staff-ink'}" cx="${x}" cy="${y}" rx="6.6" ry="4.7" transform="rotate(-20 ${x} ${y})"/>`
