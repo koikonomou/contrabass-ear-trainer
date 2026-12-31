@@ -1836,7 +1836,10 @@ function scaleStaffSVG(sc, cur, list){
     const acc = sp.acc !== 0 ? accShape(sp.acc, x - 17, y, 0.85)        // flats/sharps next to the note, as in class
       : info(sc).notes.some(k => k.l === sp.l && k.acc !== 0) ? naturalShape(x - 17, y, 0.85) : '';   // a natural against the key (triads)
     out.push(`<g class="snote" data-s="${p.s}" data-n="${p.n}"><rect x="${x - Math.max(dx, 24) / 2}" y="0" width="${Math.max(dx, 24)}" height="${H}" fill="transparent"/>${acc}`
-      + `<ellipse class="${on ? 'staff-on' : 'staff-stroke'}" stroke-width="2.4" cx="${x}" cy="${y}" rx="7.2" ry="5" transform="rotate(-20 ${x} ${y})"/>`
+      + (sc.arp   // triads: quarter notes, as in the teacher's score (owner, 2026-12-31); scales: note heads only
+        ? `<ellipse class="${on ? 'staff-on' : 'staff-ink'}" cx="${x}" cy="${y}" rx="6.6" ry="4.7" transform="rotate(-20 ${x} ${y})"/>`
+          + (dn < 22 ? `<line class="staff-line" stroke-width="1.4" x1="${x + 5.9}" x2="${x + 5.9}" y1="${y}" y2="${y - 34}"/>` : `<line class="staff-line" stroke-width="1.4" x1="${x - 5.9}" x2="${x - 5.9}" y1="${y}" y2="${y + 34}"/>`)
+        : `<ellipse class="${on ? 'staff-on' : 'staff-stroke'}" stroke-width="2.4" cx="${x}" cy="${y}" rx="7.2" ry="5" transform="rotate(-20 ${x} ${y})"/>`)
       + `<text class="staff-fing${on ? ' on' : ''}" x="${x}" y="${H - 8}">${p.shift ? '–' : ''}${p.f}</text></g>`);
   });
   out.push('</svg>');
